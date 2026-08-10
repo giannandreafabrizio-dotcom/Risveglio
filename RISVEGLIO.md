@@ -1,6 +1,6 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 6 agosto 2026 — versione nel repository: **2.8**
-(⚠ online c'è ancora la 2.4: le pubblicazioni di GitHub Pages del 6 agosto sono fallite per un problema di GitHub, vedi "Incidente GitHub Pages")
+Ultimo aggiornamento: 10 agosto 2026 — versione nel repository e online: **2.9**
+(il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
 > Ogni scelta di grafica, di comandi e di modifiche future va pensata per il telefono,
@@ -8,7 +8,9 @@ Ultimo aggiornamento: 6 agosto 2026 — versione nel repository: **2.8**
 
 > ⚠ NOTA PER CHI LEGGE IL CODICE: da v2.4 `index.html` contiene un'immagine incorporata in base64
 > (la faccia della schermata di risveglio, ~90.000 caratteri). È tutto su una riga sola dentro il CSS,
-> nella regola `#boot .face`. Non spaventarti e non provare a leggerla: è normale.
+> nella regola `#boot .face`. Da v2.9 ce n'è una **seconda**: l'icona per la schermata Home dell'iPhone,
+> in `<link rel="apple-touch-icon">` dentro `<head>`. Non spaventarti e non provare a leggerle: è normale.
+> Per questo il file è passato da ~225 KB a ~300 KB.
 
 ## Chi sono
 Mi chiamo Fabrizio Giannandrea. Non sono un tecnico informatico — spiegami sempre le cose in modo semplice, passo per passo, in italiano, un'azione alla volta con conferma.
@@ -49,6 +51,8 @@ I turni NON sono salvati nel database: sono CALCOLATI dalla funzione `shiftFor(d
 - Ancoraggio verificato: **1 novembre 2026 = B2 diurno** (costanti `ANCHOR`, `ANCHOR_B`)
 - La mia sezione è **B3** (`MY_SECTION=3`): quando il ciclo è B3, salto turno → diurno e notte liberi (verde)
 - Eccezioni (ferie/richiami/permessi) nella tabella `shift_overrides`, gestite toccando un giorno nel calendario
+  ⚠ **La tabella `shift_overrides` NON esiste nel database** (verificato il 10 ago 2026): il codice la interroga
+  a ogni apertura e riceve `404`. Le eccezioni ai turni non funzionano. Va creata (vedi regola 11).
 - Ferie: 27 giorni/anno, contatore automatico nel calendario
 
 ## Database Supabase — tabelle
@@ -58,14 +62,18 @@ I turni NON sono salvati nel database: sono CALCOLATI dalla funzione `shiftFor(d
 | quests | definizioni quest giornaliere (title, subtitle, category, xp_value, frequency, is_active, sort_order) | ✅ in uso, gestibile dall'app (v1.8) |
 | quest_logs | 1 riga per quest completata per data (UNIQUE quest_id+data) | ✅ in uso |
 | xp_events | registro append-only di ogni variazione XP; reason: quest, combo, weekly_bonus, penalty, penalty_auto, special, manual | ✅ in uso — **fonte di verità del totale XP (v2.5)** |
-| workout_plans / workout_exercises | schede A-Spinta, B-Tirata, C-Gambe + esercizi | ✅ in uso |
-| workout_logs | pesi salvati per esercizio e data ("ultimo: Xkg") | ✅ in uso |
-| shift_overrides | eccezioni turnario: ferie / richiamo / libero | ✅ in uso |
+| workout_plans / workout_exercises | schede ed esercizi creati dall'app (v2.7); `sets_n` = quante serie, `reps_txt` = ripetizioni obiettivo | ✅ in uso — svuotate il 6 ago 2026, si riparte da zero |
+| workout_logs | un peso **per ogni serie**: `set_no` + `weight`, per esercizio e data (v2.7) | ✅ in uso |
+| shift_overrides | eccezioni turnario: ferie / richiamo / libero | ❌ **NON ESISTE** — il codice la chiama, il database risponde 404 (verificato 10 ago 2026) |
 | calendar_events | giorni di allenamento segnati (all_day, senza orario) | ✅ in uso |
 | books | libreria libri (title, author, status 'reading'/'finished', finished_date, sort_order, created_at) | ✅ in uso (v1.4) |
 | progress_photos | foto milestone (user_id, level, path, created_at; UNIQUE user_id+level) | ✅ in uso (v1.5) |
 | special_quests | quest speciali scelte (user_id, threshold, challenge_id, title, description, metric, goal, baseline, xp_reward, status, accepted_at, completed_at; UNIQUE user_id+threshold) | ✅ in uso (v1.9) |
-| stat_logs | attività giornaliere per le caratteristiche (user_id, log_date, activity, amount, variant, created_at; UNIQUE user_id+log_date+activity) | ✅ creata e funzionante (v2.4) — **ancora mai usata: 0 righe al 6 ago 2026** |
+| stat_logs | attività giornaliere per le caratteristiche (user_id, log_date, activity, amount, variant, created_at; UNIQUE user_id+log_date+activity) | ✅ creata e funzionante (v2.4) — **ancora mai usata: 0 righe al 10 ago 2026** |
+
+⚠ **Supabase è sul piano gratuito: NESSUN backup automatico** (pannello: *Last backup — No backups*).
+L'unica copia dei dati è il database stesso. Chiedere a Claude un export periodico (vedi regola 20).
+Il progetto va inoltre **in pausa dopo ~7 giorni senza attività**: i dati restano, ma l'app non carica finché non si riattiva dal pannello.
 
 ## Storage Supabase
 - Bucket **`progress-photos`** — PUBBLICO. Foto milestone, path `{OWNER_ID}/lvl-N.jpg`, upload `upsert:true`.
@@ -88,7 +96,7 @@ Un solo file. Ordine interno dello `<script>`:
 ## Libreria (v1.4) · Foto milestone (v1.5) · Penalità automatica (v1.6) · Quest settimanale (v1.7) · Gestisci Quest (v1.8)
 - Libreria: tabella `books`, `viewLibrary` con "In lettura"/"Finiti"; libro in lettura collegato alla quest "Leggi 10 pagine" (regex `/pagin|legg/i`).
 - Foto milestone: caselle nel Profilo, upload/sostituisci/elimina su bucket `progress-photos`.
-- Penalità automatica: `checkDailyPenalty` in `load()`, colonna `last_penalty_check`, −70 XP se ieri zero quest.
+- Penalità automatica: `checkDailyPenalty` in `load()`, colonna `last_penalty_check`, −70 XP se ieri zero quest. **Riscritta in v2.9** (recupero di tutti i giorni arretrati + penalità proporzionale): vedi la sezione dedicata.
 - Quest settimanale: barra verde in Home, `weekTrained` = giorni distinti allenamento (calendario ∪ pesi), bonus +40 XP a 3, colonna `last_weekly_bonus_week`, `refreshWeekly()`.
 - Gestisci Quest: Profilo → "⚙ Gestisci Quest" (`tab='manage'`, `viewManageQuests`), aggiungi/modifica/attiva-disattiva/riordina, riusa tabella `quests`.
 
@@ -243,12 +251,75 @@ Prima applicazione pratica della regola dell'iPhone. Nessuna modifica al databas
 ### Cosa NON si può fare su iPhone (verificato)
 - **La vibrazione non esiste** nelle web app su iOS: `navigator.vibrate` non è supportato da Safari. Era tra le proposte, va tolta dalle idee.
 
-## Incidente GitHub Pages (6 ago 2026 — aperto)
-- I commit `5fdc775` (v2.5), `b167a09` (documento) e `800c759` (v2.6) sono regolarmente su GitHub, ma **le pubblicazioni sono fallite**: fase `build` riuscita in 25 secondi, fase `deploy` fallita dopo 10 minuti con *"Timeout reached, aborting!"*. È un problema dei server di GitHub, non del codice.
-- Ultima versione realmente online: **2.4** (deploy #13 del 3 agosto).
-- Un tentativo di ri-esecuzione (Attempt #2) è rimasto "Queued" per oltre un'ora. Le pubblicazioni di Pages avvengono una alla volta: finché quella incastrata non viene annullata, le successive restano in coda.
-- Cosa fare quando ricapita: aprire il run su GitHub → *Cancel workflow* → poi rilanciare `pubblica.bat`. Se persiste, aspettare: si sblocca da solo.
-- Verifica veloce dall'esterno: aprire `https://giannandreafabrizio-dotcom.github.io/Risveglio/versione.txt`. Se risponde "non trovato" o mostra un numero vecchio, online non c'è l'ultima versione.
+## Penalità che recuperano i giorni saltati · icona iPhone (v2.9, 10 ago 2026)
+
+### Come funzionava prima (e perché non andava)
+`checkDailyPenalty` guardava **solo il giorno precedente**, e solo se la giornata era completamente vuota.
+Due buchi:
+- **Non aprire l'app equivaleva a non essere puniti.** Fabrizio è rimasto fermo dal 6 al 10 agosto: tre giorni vuoti, ma il controllo ne avrebbe visto uno solo.
+- **Una quest su sei bastava a evitare tutto.** La penalità scattava solo a zero quest completate.
+
+### Come funziona adesso
+- Il controllo parte da `last_penalty_check` e arriva **fino a ieri**, un giorno alla volta. Ogni giornata scoperta viene valutata e produce **una riga distinta** in `xp_events` (reason `penalty_auto`), con la sua data.
+- **Penalità proporzionale**: `round(SKIP_PENALTY * quest_mancate / quest_attive)`. Con 6 quest attive → 0/6 = −70, 2/6 = −47, 4/6 = −23, 6/6 = nessuna penalità.
+- **Tetto di 30 giorni** (`PENALTY_MAX_DAYS`): dopo una lunga assenza non arrivano novanta penalità in faccia.
+- Il segnaposto `last_penalty_check` **avanza giorno per giorno dentro il ciclo**: se la connessione cade a metà, i giorni già pagati non vengono ripresentati alla riapertura. Niente doppie penalità.
+- La streak si azzera solo se almeno una giornata era **completamente** vuota.
+- Il popup non mostra più una riga sola: elenca le giornate (`07/08 · 0/6 → −70`) con il totale in fondo.
+
+### Icona della schermata Home
+`<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,…">` in `<head>`: la faccia del Monarca, ritagliata quadrata e ridotta a 180×180.
+**iOS legge l'icona una sola volta, quando si preme "Aggiungi a Home".** Non la ricontrolla mai più, nemmeno dopo un aggiornamento automatico: per cambiarla bisogna rimuovere l'icona dalla Home e riaggiungerla da Safari.
+⚠ L'immagine è materiale protetto di Solo Leveling e il repository è **pubblico**. Stessa questione delle musiche (tenute fuori dal repo). Se si vuole essere coerenti, il repository va reso privato: GitHub Pages continua a funzionare.
+
+### L'anomalia del 10 agosto (non spiegata, ma neutralizzata)
+Alle 02:31 del 10 agosto, aprendo ancora la **v2.8**, `last_penalty_check` è passato da `2026-08-07` a `2026-08-10` **senza che venisse scritta alcuna riga in `xp_events`**: nessuna penalità applicata, XP fermi a 140. Il segnaposto è avanzato a vuoto, "consumando" 7-8-9 agosto senza valutarli.
+La causa non è stata individuata: i log dell'API coprono solo poche decine di minuti e quel momento era già fuori portata. Resta agli atti come comportamento osservato della v2.8.
+Su decisione di Fabrizio i tre giorni arretrati sono stati **condonati**: `last_penalty_check` riportato a `2026-08-10`, profilo lasciato a 140 XP, livello 1. Il sistema nuovo parte pulito dal 10 agosto.
+**Se un giorno ricapitasse** (segnaposto avanzato senza righe di penalità), il rimedio è una riga SQL: riportare `last_penalty_check` alla data da cui si vuole ricontrollare e riaprire l'app — con la v2.9 il recupero fa il resto da solo.
+
+## Guasto GitHub del 6 agosto 2026 — CHIUSO
+
+**Non è un problema del progetto.** GitHub ha dichiarato ufficialmente sulla propria pagina di stato:
+- **Actions — Major Outage** (agg. 18:46): *"Workflow runs are still failing, and jobs may remain queued for an extended period before starting or may time out."*
+- **Pages — Major Outage** (agg. 15:53)
+
+Sintomi osservati, identici su **entrambi** i repository di Fabrizio (Risveglio e NutriGest — è stata questa la prova decisiva):
+- fase `build` regolarmente riuscita in 25 secondi, fase `deploy` fallita dopo 10–30 minuti con *"Timeout reached, aborting!"*
+- oppure run che restano `Queued` per ore senza mai partire (il #16 di Risveglio è rimasto in coda oltre 6 ore)
+- le pubblicazioni di Pages avvengono una alla volta: un run incastrato blocca tutti quelli successivi
+
+Cosa NON fare durante un guasto del genere: annullare e rilanciare a ripetizione (si allunga solo la coda), e soprattutto **non toccare Settings → Pages**: con i server in avaria non risolve nulla e si rischia di rovinare un'impostazione che funzionava.
+
+Cosa fare: aspettare. Il run in coda parte da solo quando il servizio si riprende; al massimo serve una pubblicazione in più.
+
+**Com'è finita** (verificato il 10 ago 2026): esattamente così. Nessun intervento è servito. Il deploy della **2.8 è andato a buon fine l'8 agosto**, due giorni dopo il commit, mentre nessuno guardava. Nella pagina Deployments si legge la sequenza: run #14 e #15 (v2.5) falliti, #16 (v2.6) fallito, **#18 (v2.8) riuscito e Active**. Lezione confermata: durante un guasto dichiarato di GitHub non si tocca niente e non si rilancia a ripetizione.
+
+**Verifica veloce dall'esterno** (funziona anche da un'altra sessione, senza aprire GitHub):
+apri `https://giannandreafabrizio-dotcom.github.io/Risveglio/versione.txt`.
+Se risponde "non trovato" o mostra un numero vecchio, online non c'è l'ultima versione.
+
+## Stato alla chiusura della sessione del 10 agosto 2026
+- **Repository, cartella locale e online**: versione **2.9**, allineate. Commit `de410d6`.
+- **Database**: sano. Profilo a **140 XP, livello 1, grado E**, streak 0, `last_penalty_check = 2026-08-10`.
+- **Registro `xp_events`**: 9 movimenti, dal 18 luglio al 6 agosto. Nessuna riga di penalità automatica finora.
+- **App sull'iPhone**: reinstallata da Safari, versione 2.9 confermata sul telefono, icona nuova visibile.
+- **Backup**: primo export completo del database (12 tabelle) consegnato a Fabrizio il 10 ago 2026 in formato JSON. È l'unica copia esistente fuori da Supabase.
+- **Mai provate sul telefono**: le funzioni introdotte da v2.5 a v2.8 restano in gran parte non collaudate sul campo (schede in palestra, barra ANNULLA, pannelli dal basso). La v2.9 non è stata vista lavorare: il condono dei giorni arretrati ha tolto l'occasione di collaudarla. **Il primo vero collaudo sarà la mattina dell'11 agosto**, quando il controllo valuterà il 10 agosto.
+
+## Cambio di PC (7–10 agosto 2026)
+Il PC su cui era nato Risveglio si è rotto il 7 agosto (disco integro, macchina che non si avvia). Non conteneva nulla di irrecuperabile:
+- **il codice** era su GitHub, `config.js` incluso;
+- **i dati** erano e sono su Supabase;
+- nel browser del PC rotto c'erano solo due preferenze (`rv_music`, `rv_welcome`), l'unica cosa realmente persa e del tutto irrilevante;
+- l'unico file forse rimasto solo su quel disco è `musica.mp3`, che è facoltativo e comunque fuori dal repository.
+
+Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: Git 2.53 già presente, credenziali GitHub già valide, VS Code presente. Cartella ricreata con
+`git clone https://github.com/giannandreafabrizio-dotcom/Risveglio.git Routine` sul Desktop.
+**Il nuovo percorso è `C:\Users\User\Desktop\Routine`** (prima era `C:\Users\giann\Desktop\Routine`).
+⚠ Mai scaricare lo ZIP dal bottone verde di GitHub: non è collegato al repository e `pubblica.bat` non riuscirebbe a rimandare indietro le modifiche.
+
+⚠ **Su questo PC convivono più progetti**: Risveglio e NutriGest hanno entrambi un `index.html` e un `config.js`, che puntano a database Supabase diversi. Guardare sempre il nome della **cartella**, mai solo quello del file, e non copiare mai un `config.js` da una cartella all'altra.
 
 ## Punti in sospeso (da riprendere alla prossima sessione)
 1. **La "terza cosa"**: nel messaggio del 3 agosto Fabrizio ne annunciava tre ma ne ha scritte due (immagine di apertura + STATUS/caratteristiche). La terza non è mai stata detta: chiedergliela.
@@ -256,7 +327,12 @@ Prima applicazione pratica della regola dell'iPhone. Nessuna modifica al databas
 3. **Registro poco raggiungibile**: il bottone "SALVA LA GIORNATA" è in fondo a una schermata che si apre da un pannello non ovvio. Valutare una scorciatoia diretta dalla Home o dalla barra in basso.
 4. **Allenamento contato a metà**: completare la quest "Sessione allenamento" non fa salire né FORZA né la barra settimanale 0/3. Valutare se la quest debba creare in automatico anche il `calendar_events` del giorno.
 5. **Lista modifiche di agosto 2026**: Fabrizio ha annunciato una serie di modifiche da affrontare una alla volta. Punto 1 (XP persi) chiuso con la v2.5; gli altri sono ancora da farsi dettare.
-6. Idee già emerse: grafico storico delle caratteristiche; sfide speciali basate sulle caratteristiche (es. "porta AGILITÀ a 20"); import automatico dei passi dall'app Salute dell'iPhone (richiederebbe una scorciatoia iOS).
+6. **`shift_overrides` da creare**: il codice la interroga a ogni apertura e prende 404. Finché non esiste, le eccezioni ai turni (ferie, richiami, permessi) non funzionano. Da creare seguendo la regola 11 (RLS disattivata).
+7. **Collaudo della v2.9**: la penalità di recupero non è mai stata vista lavorare. Il primo controllo utile è quello dell'11 agosto sul 10 agosto.
+8. **Repository pubblico con materiale protetto**: l'icona e l'immagine di apertura sono di Solo Leveling. Da decidere se rendere il repository privato.
+9. **Backup**: da chiedere periodicamente a Claude, il piano gratuito di Supabase non ne fa.
+10. **Passaggio a Mac** (Fabrizio lo sta valutando): `pubblica.bat` è uno script Windows e non funzionerà. Va riscritto come file `.command`. Git, GitHub Desktop e VS Code esistono identici su Mac.
+11. Idee già emerse: grafico storico delle caratteristiche; sfide speciali basate sulle caratteristiche (es. "porta AGILITÀ a 20"); import automatico dei passi dall'app Salute dell'iPhone (richiederebbe una scorciatoia iOS).
 
 ## Roadmap
 1. ~~Libreria collegata al DB~~ ✅ (v1.4)
@@ -271,8 +347,10 @@ Prima applicazione pratica della regola dell'iPhone. Nessuna modifica al databas
 10. ~~Aggiornamento automatico + pubblicazione con un doppio clic~~ ✅ (v2.6)
 11. ~~Schede create dall'utente + carichi serie per serie~~ ✅ (v2.7)
 12. ~~Revisione iPhone (swipe per eliminare, bersagli 44px, input 16px, conferme dell'app, pannelli dal basso)~~ ✅ (v2.8)
-13. Comodità da palestra ancora aperte: bottoni −2,5 / +2,5 accanto al peso, ritorno indietro scorrendo dal bordo, timer di recupero
-14. Idee future (aperte): vedi "Punti in sospeso"; grafico carichi per esercizio; storico XP (da `xp_events`); statistiche streak.
+13. ~~Penalità che recuperano i giorni saltati + penalità proporzionale~~ ✅ (v2.9)
+14. ~~Icona vera sulla schermata Home dell'iPhone~~ ✅ (v2.9)
+15. Comodità da palestra ancora aperte: bottoni −2,5 / +2,5 accanto al peso, ritorno indietro scorrendo dal bordo, timer di recupero
+16. Idee future (aperte): vedi "Punti in sospeso"; grafico carichi per esercizio; storico XP (da `xp_events`); statistiche streak.
 
 ## Regole di sviluppo — SEMPRE
 1. **Non rompere mai quello che funziona** — prima di modificare una funzione, leggerla tutta
@@ -282,9 +360,10 @@ Prima applicazione pratica della regola dell'iPhone. Nessuna modifica al databas
 5. Testare in locale (doppio clic) PRIMA del push; warning console "Unsafe attempt to load URL file:" in locale è innocuo.
 6. `node --check` sul blocco script prima di consegnare (regola ereditata da NutriGest)
 7. URL Supabase: SOLO `https://zxuexfhuxxmsleiqkoaz.supabase.co` — senza barra finale, senza `/rest/v1`
-8. Commit: `git add index.html && git commit -m "descrizione" && git push`. **Nel Prompt dei comandi bisogna prima spostarsi nella cartella con `cd C:\Users\giann\Desktop\Routine`**: scrivere solo il percorso dà l'errore "non è riconosciuto come comando interno o esterno". L'avviso `LF will be replaced by CRLF` è normale su Windows.
+8. Commit: `git add index.html && git commit -m "descrizione" && git push`. **Nel Prompt dei comandi bisogna prima spostarsi nella cartella con `cd C:\Users\User\Desktop\Routine`** (percorso aggiornato il 10 ago 2026 dopo il cambio di PC): scrivere solo il percorso dà l'errore "non è riconosciuto come comando interno o esterno". L'avviso `LF will be replaced by CRLF` è normale su Windows.
+8-bis. **`git pull` PRIMA di ogni sessione di lavoro**, dentro la cartella `Routine`. Da quando esiste più di un computer nella storia del progetto la regola è: prima si prende, poi si dà. Saltarlo porta prima o poi a due versioni in conflitto.
 9. GitHub Pages si aggiorna in ~30 secondi. Se l'iPhone mostra la versione vecchia: rimuovere l'icona dalla Home e riaggiungerla da Safari. Verificare `APP_VERSION` nel Profilo.
-10. I file `.js` su Windows NON si aprono col doppio clic: tasto destro → Apri con → Blocco note.
+10. I file `.js` su Windows NON si aprono col doppio clic: tasto destro → Apri con. **Usare VS Code, non il Blocco note**: `index.html` supera i 300.000 caratteri e contiene due righe lunghissime di base64, il Blocco note si impalla.
 11. Nuove tabelle: RLS disattivata + `grant all ... to anon` + `notify pgrst, 'reload schema';`. All'avviso **"Potential issue detected / creates a table without RLS"** premere SEMPRE il bottone **giallo "Run without RLS"**, mai il verde. Il verde ("Run and enable RLS") accende la protezione e l'app, che entra con la chiave `anon` senza login, non riesce più a leggere né scrivere quella tabella. **Rimedio se succede** (capitato il 3 ago 2026 con `stat_logs`): eseguire `alter table public.<tabella> disable row level security;` seguito da `notify pgrst, 'reload schema';` — nessun dato viene perso.
 12. Aggiornare QUESTO file quando cambia qualcosa di strutturale.
 13. Testare penalità/rollover settimanale in locale: cambiare temporaneamente la data del PC o modificare `last_penalty_check`/`last_weekly_bonus_week` da SQL; ripristinare la data dopo.
@@ -293,6 +372,9 @@ Prima applicazione pratica della regola dell'iPhone. Nessuna modifica al databas
 16. Le caratteristiche si tarano solo modificando `STAT_DEF`, `ACT`, `STAT_BASE` e `STAT_STEP` in `index.html`: nessuna modifica al database. Cambiare i `pts` non riscrive lo storico, ricalcola tutto al volo dai dati già salvati in `stat_logs`.
 17. **Gli XP si correggono SOLO aggiungendo righe a `xp_events`** (reason `manual`), mai scrivendo dentro `profiles`: da v2.5 quel valore viene ricalcolato dal registro a ogni avvio e qualunque modifica manuale verrebbe cancellata.
 18. **Ogni modifica si valuta sull'iPhone, non sul PC** (vedi "Progettato per iPhone"). Prima di consegnare una schermata nuova, chiedersi: i bersagli sono almeno 44px? gli input sono a 16px? per cancellare c'è lo scorrimento laterale? le conferme sono dell'app e non di Safari?
+19-bis. **`pubblica.bat` è legato a Windows.** Legge `APP_VERSION` da `index.html`, riscrive `versione.txt`, poi fa add/commit/push. Al passaggio a Mac va rifatto come file `.command` con gli stessi comandi git.
+20. **Backup periodico dei dati.** Supabase sul piano gratuito non fa backup: l'unica copia dei dati è il database. Chiedere a Claude, tramite il connettore Supabase, un export JSON di tutte le tabelle a ogni sessione di lavoro, e conservarlo in due posti diversi.
+21. **Le penalità non si correggono a mano.** Se un giorno risulta valutato per errore, si sposta `last_penalty_check` alla data da cui ricontrollare e si riapre l'app: da v2.9 il recupero ricalcola da solo. Non scrivere mai penalità a mano dentro `profiles` (vedi regola 17).
 19. **Prima di dare la colpa all'app, guardare i dati**: `xp_events` racconta ogni variazione con data e ora, `quest_logs` dice cosa è stato completato, `profiles.updated_at` dice quando il profilo è stato toccato l'ultima volta. Con il connettore Supabase questa verifica la fa Claude da solo.
 
 ## Storia essenziale
@@ -311,4 +393,8 @@ Prima applicazione pratica della regola dell'iPhone. Nessuna modifica al databas
 - 6 ago 2026 (v2.7): **schede allenamento riscritte**. Schede ed esercizi creati dall'app, carichi registrati serie per serie con i valori della volta precedente già proposti, storico e volume per esercizio. Aggiunte le colonne `set_no`, `sets_n`, `reps_txt`. Svuotate le vecchie schede su richiesta. Roadmap punto 11 chiuso.
 - 6 ago 2026 (v2.8): **revisione iPhone**. Eliminazione con scorrimento laterale e ANNULLA al posto delle conferme, pannelli che salgono dal basso, addio agli avvisi di Safari, input a 16px (niente più zoom involontario), bersagli a 44px, caratteri minimi a 11px, schermo tenuto acceso in palestra. Roadmap punto 12 chiuso.
 - 6 ago 2026: Fabrizio stabilisce la **regola dell'iPhone**: l'app si usa al 99% dal telefono, quindi grafica e comandi vanno progettati per quello. Nasce la sezione "Progettato per iPhone" e la revisione della roadmap al punto 12.
+- 7 ago 2026: **il PC si rompe** (Fabrizio rientra da New York). Disco integro, macchina che non parte. L'app sull'iPhone continua a funzionare senza accorgersene: il telefono prende il codice da GitHub Pages e i dati da Supabase, il PC serviva solo a scrivere.
+- 8 ago 2026: **GitHub si riprende da solo** e pubblica la 2.8 rimasta in coda dal 6. Nessun intervento.
+- 10 ago 2026: **cambio di PC**. Verificato che nulla dei dati stava nel browser del PC rotto (solo `rv_music` e `rv_welcome`). Primo **backup completo del database** in JSON. Vecchio PC Windows attrezzato da zero, cartella `Routine` ricreata con `git clone`, ciclo scaricare-modificare-pubblicare provato per intero.
+- 10 ago 2026 (v2.9): **penalità che recuperano i giorni saltati** e **penalità proporzionale**, **icona del Monarca** sulla schermata Home. Pubblicata con commit `de410d6`, deploy riuscito. Roadmap punti 13 e 14 chiusi. Scoperti per strada: `shift_overrides` non esiste nel database (404 a ogni apertura) e Supabase non fa backup automatici sul piano gratuito. I tre giorni arretrati (7-8-9 agosto) sono stati condonati su decisione di Fabrizio.
 - 6 ago 2026 (v2.5): **collegato il connettore Supabase a Claude** e fatta la diagnosi direttamente sul database. Scoperti 85 XP persi per il bug della copia in memoria in `commitXp`. Riscritta la gestione XP con `stateFromLedger` / `syncXpFromLedger`: il registro `xp_events` diventa l'unica fonte di verità. Profilo tornato da solo a 120 XP alla prima apertura. Pubblicata con commit `5fdc775`. Roadmap punto 9 chiuso.
