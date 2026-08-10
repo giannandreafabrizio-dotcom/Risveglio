@@ -51,8 +51,7 @@ I turni NON sono salvati nel database: sono CALCOLATI dalla funzione `shiftFor(d
 - Ancoraggio verificato: **1 novembre 2026 = B2 diurno** (costanti `ANCHOR`, `ANCHOR_B`)
 - La mia sezione è **B3** (`MY_SECTION=3`): quando il ciclo è B3, salto turno → diurno e notte liberi (verde)
 - Eccezioni (ferie/richiami/permessi) nella tabella `shift_overrides`, gestite toccando un giorno nel calendario
-  ⚠ **La tabella `shift_overrides` NON esiste nel database** (verificato il 10 ago 2026): il codice la interroga
-  a ogni apertura e riceve `404`. Le eccezioni ai turni non funzionano. Va creata (vedi regola 11).
+  (tabella creata il 10 ago 2026: fino a quel giorno mancava e il calendario dava 404 — vedi la sezione dedicata)
 - Ferie: 27 giorni/anno, contatore automatico nel calendario
 
 ## Database Supabase — tabelle
@@ -64,7 +63,7 @@ I turni NON sono salvati nel database: sono CALCOLATI dalla funzione `shiftFor(d
 | xp_events | registro append-only di ogni variazione XP; reason: quest, combo, weekly_bonus, penalty, penalty_auto, special, manual | ✅ in uso — **fonte di verità del totale XP (v2.5)** |
 | workout_plans / workout_exercises | schede ed esercizi creati dall'app (v2.7); `sets_n` = quante serie, `reps_txt` = ripetizioni obiettivo | ✅ in uso — svuotate il 6 ago 2026, si riparte da zero |
 | workout_logs | un peso **per ogni serie**: `set_no` + `weight`, per esercizio e data (v2.7) | ✅ in uso |
-| shift_overrides | eccezioni turnario: ferie / richiamo / libero | ❌ **NON ESISTE** — il codice la chiama, il database risponde 404 (verificato 10 ago 2026) |
+| shift_overrides | eccezioni turnario: `day` (date) + `kind` limitato a ferie / richiamo / libero, UNIQUE `user_id+day` | ✅ in uso — **creata il 10 ago 2026**, provata sull'iPhone lo stesso giorno |
 | calendar_events | giorni di allenamento segnati (all_day, senza orario) | ✅ in uso |
 | books | libreria libri (title, author, status 'reading'/'finished', finished_date, sort_order, created_at) | ✅ in uso (v1.4) |
 | progress_photos | foto milestone (user_id, level, path, created_at; UNIQUE user_id+level) | ✅ in uso (v1.5) |
@@ -272,6 +271,19 @@ Due buchi:
 **iOS legge l'icona una sola volta, quando si preme "Aggiungi a Home".** Non la ricontrolla mai più, nemmeno dopo un aggiornamento automatico: per cambiarla bisogna rimuovere l'icona dalla Home e riaggiungerla da Safari.
 ⚠ L'immagine è materiale protetto di Solo Leveling e il repository è **pubblico**. Stessa questione delle musiche (tenute fuori dal repo). Se si vuole essere coerenti, il repository va reso privato: GitHub Pages continua a funzionare.
 
+### `shift_overrides`: la tabella che non c'era (10 ago 2026)
+Il calendario interrogava `shift_overrides` a ogni apertura e riceveva **404**: la tabella non era mai stata creata, pur essendo citata in questo documento fin dall'inizio come "in uso". Le eccezioni ai turni — ferie, richiami, permessi — non hanno quindi mai funzionato, e il contatore ferie è sempre rimasto a zero. Il difetto è emerso leggendo i log dell'API di Supabase, non dall'app: **il codice ignora l'errore e prosegue in silenzio**, quindi dall'iPhone non si vedeva nulla di rotto.
+
+Struttura creata:
+- `id` uuid, `user_id` uuid, `day` **date**, `kind` **text con vincolo** (`ferie` / `richiamo` / `libero`), `created_at`
+- **UNIQUE (user_id, day)** — indispensabile: `setOverride` scrive con `upsert(..., {onConflict:'user_id,day'})` e senza quel vincolo fallirebbe comunque
+- RLS disattivata, `grant all` a `anon`, `notify pgrst, 'reload schema'` (regola 11)
+- `auto` non è un valore salvato: significa "nessuna eccezione" e nel codice corrisponde a una `delete`
+
+Provata subito con scrittura, riscrittura sullo stesso giorno (per verificare che l'upsert sostituisca invece di duplicare) e cancellazione; poi confermata da Fabrizio sull'iPhone. **Nessuna modifica a `index.html`**: il codice cercava già questa tabella, mancava solo lei.
+
+**Lezione**: questo documento elencava `shift_overrides` come "✅ in uso" senza che esistesse. Quando si dichiara una tabella in uso, va verificata contro il database, non contro il codice.
+
 ### L'anomalia del 10 agosto (non spiegata, ma neutralizzata)
 Alle 02:31 del 10 agosto, aprendo ancora la **v2.8**, `last_penalty_check` è passato da `2026-08-07` a `2026-08-10` **senza che venisse scritta alcuna riga in `xp_events`**: nessuna penalità applicata, XP fermi a 140. Il segnaposto è avanzato a vuoto, "consumando" 7-8-9 agosto senza valutarli.
 La causa non è stata individuata: i log dell'API coprono solo poche decine di minuti e quel momento era già fuori portata. Resta agli atti come comportamento osservato della v2.8.
@@ -304,7 +316,8 @@ Se risponde "non trovato" o mostra un numero vecchio, online non c'è l'ultima v
 - **Database**: sano. Profilo a **140 XP, livello 1, grado E**, streak 0, `last_penalty_check = 2026-08-10`.
 - **Registro `xp_events`**: 9 movimenti, dal 18 luglio al 6 agosto. Nessuna riga di penalità automatica finora.
 - **App sull'iPhone**: reinstallata da Safari, versione 2.9 confermata sul telefono, icona nuova visibile.
-- **Backup**: primo export completo del database (12 tabelle) consegnato a Fabrizio il 10 ago 2026 in formato JSON. È l'unica copia esistente fuori da Supabase.
+- **Backup**: primo export completo del database (12 tabelle) consegnato a Fabrizio il 10 ago 2026 in formato JSON. È l'unica copia esistente fuori da Supabase. ⚠ Il backup è **precedente** alla creazione di `shift_overrides`: il prossimo export avrà 13 tabelle.
+- **`shift_overrides`**: creata e funzionante, vuota (0 righe). Le eccezioni ai turni funzionano per la prima volta dall'inizio del progetto.
 - **Mai provate sul telefono**: le funzioni introdotte da v2.5 a v2.8 restano in gran parte non collaudate sul campo (schede in palestra, barra ANNULLA, pannelli dal basso). La v2.9 non è stata vista lavorare: il condono dei giorni arretrati ha tolto l'occasione di collaudarla. **Il primo vero collaudo sarà la mattina dell'11 agosto**, quando il controllo valuterà il 10 agosto.
 
 ## Cambio di PC (7–10 agosto 2026)
@@ -327,12 +340,11 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 3. **Registro poco raggiungibile**: il bottone "SALVA LA GIORNATA" è in fondo a una schermata che si apre da un pannello non ovvio. Valutare una scorciatoia diretta dalla Home o dalla barra in basso.
 4. **Allenamento contato a metà**: completare la quest "Sessione allenamento" non fa salire né FORZA né la barra settimanale 0/3. Valutare se la quest debba creare in automatico anche il `calendar_events` del giorno.
 5. **Lista modifiche di agosto 2026**: Fabrizio ha annunciato una serie di modifiche da affrontare una alla volta. Punto 1 (XP persi) chiuso con la v2.5; gli altri sono ancora da farsi dettare.
-6. **`shift_overrides` da creare**: il codice la interroga a ogni apertura e prende 404. Finché non esiste, le eccezioni ai turni (ferie, richiami, permessi) non funzionano. Da creare seguendo la regola 11 (RLS disattivata).
-7. **Collaudo della v2.9**: la penalità di recupero non è mai stata vista lavorare. Il primo controllo utile è quello dell'11 agosto sul 10 agosto.
-8. **Repository pubblico con materiale protetto**: l'icona e l'immagine di apertura sono di Solo Leveling. Da decidere se rendere il repository privato.
-9. **Backup**: da chiedere periodicamente a Claude, il piano gratuito di Supabase non ne fa.
-10. **Passaggio a Mac** (Fabrizio lo sta valutando): `pubblica.bat` è uno script Windows e non funzionerà. Va riscritto come file `.command`. Git, GitHub Desktop e VS Code esistono identici su Mac.
-11. Idee già emerse: grafico storico delle caratteristiche; sfide speciali basate sulle caratteristiche (es. "porta AGILITÀ a 20"); import automatico dei passi dall'app Salute dell'iPhone (richiederebbe una scorciatoia iOS).
+6. **Collaudo della v2.9**: la penalità di recupero non è mai stata vista lavorare. Il primo controllo utile è quello dell'11 agosto sul 10 agosto.
+7. **Repository pubblico con materiale protetto**: l'icona e l'immagine di apertura sono di Solo Leveling. Da decidere se rendere il repository privato.
+8. **Backup**: da chiedere periodicamente a Claude, il piano gratuito di Supabase non ne fa.
+9. **Passaggio a Mac** (Fabrizio lo sta valutando): `pubblica.bat` è uno script Windows e non funzionerà. Va riscritto come file `.command`. Git, GitHub Desktop e VS Code esistono identici su Mac.
+10. Idee già emerse: grafico storico delle caratteristiche; sfide speciali basate sulle caratteristiche (es. "porta AGILITÀ a 20"); import automatico dei passi dall'app Salute dell'iPhone (richiederebbe una scorciatoia iOS).
 
 ## Roadmap
 1. ~~Libreria collegata al DB~~ ✅ (v1.4)
@@ -373,6 +385,7 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 17. **Gli XP si correggono SOLO aggiungendo righe a `xp_events`** (reason `manual`), mai scrivendo dentro `profiles`: da v2.5 quel valore viene ricalcolato dal registro a ogni avvio e qualunque modifica manuale verrebbe cancellata.
 18. **Ogni modifica si valuta sull'iPhone, non sul PC** (vedi "Progettato per iPhone"). Prima di consegnare una schermata nuova, chiedersi: i bersagli sono almeno 44px? gli input sono a 16px? per cancellare c'è lo scorrimento laterale? le conferme sono dell'app e non di Safari?
 19-bis. **`pubblica.bat` è legato a Windows.** Legge `APP_VERSION` da `index.html`, riscrive `versione.txt`, poi fa add/commit/push. Al passaggio a Mac va rifatto come file `.command` con gli stessi comandi git.
+19-ter. **Una tabella "in uso" va verificata sul database, non sul codice.** `shift_overrides` è rimasta dichiarata come esistente per tre settimane senza esserci, perché nessuno aveva confrontato l'elenco di questo documento con l'elenco reale delle tabelle. Il controllo è una riga: `select table_name from information_schema.tables where table_schema='public';`
 20. **Backup periodico dei dati.** Supabase sul piano gratuito non fa backup: l'unica copia dei dati è il database. Chiedere a Claude, tramite il connettore Supabase, un export JSON di tutte le tabelle a ogni sessione di lavoro, e conservarlo in due posti diversi.
 21. **Le penalità non si correggono a mano.** Se un giorno risulta valutato per errore, si sposta `last_penalty_check` alla data da cui ricontrollare e si riapre l'app: da v2.9 il recupero ricalcola da solo. Non scrivere mai penalità a mano dentro `profiles` (vedi regola 17).
 19. **Prima di dare la colpa all'app, guardare i dati**: `xp_events` racconta ogni variazione con data e ora, `quest_logs` dice cosa è stato completato, `profiles.updated_at` dice quando il profilo è stato toccato l'ultima volta. Con il connettore Supabase questa verifica la fa Claude da solo.
@@ -396,5 +409,6 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - 7 ago 2026: **il PC si rompe** (Fabrizio rientra da New York). Disco integro, macchina che non parte. L'app sull'iPhone continua a funzionare senza accorgersene: il telefono prende il codice da GitHub Pages e i dati da Supabase, il PC serviva solo a scrivere.
 - 8 ago 2026: **GitHub si riprende da solo** e pubblica la 2.8 rimasta in coda dal 6. Nessun intervento.
 - 10 ago 2026: **cambio di PC**. Verificato che nulla dei dati stava nel browser del PC rotto (solo `rv_music` e `rv_welcome`). Primo **backup completo del database** in JSON. Vecchio PC Windows attrezzato da zero, cartella `Routine` ricreata con `git clone`, ciclo scaricare-modificare-pubblicare provato per intero.
-- 10 ago 2026 (v2.9): **penalità che recuperano i giorni saltati** e **penalità proporzionale**, **icona del Monarca** sulla schermata Home. Pubblicata con commit `de410d6`, deploy riuscito. Roadmap punti 13 e 14 chiusi. Scoperti per strada: `shift_overrides` non esiste nel database (404 a ogni apertura) e Supabase non fa backup automatici sul piano gratuito. I tre giorni arretrati (7-8-9 agosto) sono stati condonati su decisione di Fabrizio.
+- 10 ago 2026: **creata `shift_overrides`**, la tabella delle eccezioni ai turni che il codice cercava dal primo giorno e che non era mai esistita (404 a ogni apertura del calendario, in silenzio). Nessuna modifica al codice. Provata sull'iPhone: ferie e ripristino funzionano.
+- 10 ago 2026 (v2.9): **penalità che recuperano i giorni saltati** e **penalità proporzionale**, **icona del Monarca** sulla schermata Home. Pubblicata con commit `de410d6`, deploy riuscito. Roadmap punti 13 e 14 chiusi. Scoperti per strada: `shift_overrides` mancante nel database (404 a ogni apertura, poi creata lo stesso giorno) e Supabase senza backup automatici sul piano gratuito. I tre giorni arretrati (7-8-9 agosto) sono stati condonati su decisione di Fabrizio.
 - 6 ago 2026 (v2.5): **collegato il connettore Supabase a Claude** e fatta la diagnosi direttamente sul database. Scoperti 85 XP persi per il bug della copia in memoria in `commitXp`. Riscritta la gestione XP con `stateFromLedger` / `syncXpFromLedger`: il registro `xp_events` diventa l'unica fonte di verità. Profilo tornato da solo a 120 XP alla prima apertura. Pubblicata con commit `5fdc775`. Roadmap punto 9 chiuso.
