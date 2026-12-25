@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.0**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.0.1**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -308,6 +308,9 @@ Su decisione di Fabrizio i tre giorni arretrati sono stati **condonati**: `last_
 - Colonna `workout_exercises.start_kg` (una cifra per serie): carico abituale, proposto nelle caselle finché non esiste una sessione vera. Non conta come allenamento.
 - `workout_plans.notes` ora si vede sotto la scheda (riscaldamento, circuiti, prossimi aumenti).
 - Peso **0 = corpo libero**, prima non si poteva salvare.
+
+### Icona anche sul Mac (v3.0.1)
+L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`) richiamati da `<head>` e da `manifest.webmanifest`. Il Mac non mostrava quella incorporata e usava la lettera R. Sul Mac, come sull'iPhone, per vederla bisogna togliere l'app dal Dock e riaggiungerla.
 
 ### Prossimi lavori, in ordine
 1. Login e protezione dei dati (necessario prima di collegare NutriGest).
