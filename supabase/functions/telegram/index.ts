@@ -2,6 +2,7 @@
 // oppure dall'app con l'accesso di Fabrizio per il messaggio di prova.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Appt, dueAppts, isoDay, monthly, romeNow } from "./logic.ts";
+import { type DayData, evening, eveningTime, monday, questReminder, questTime, week, weekTime, type WeekData } from "./riepiloghi.ts";
 
 const OWNER = "00000000-0000-0000-0000-000000000001";
 const FABRIZIO = "ce9c6570-d185-4ffe-8865-2401778f5c24";
@@ -48,7 +49,20 @@ Deno.serve(async (req) => {
   ]);
   if (ap.error || pl.error || ov.error) return json({ ok: false, reason: "db" }, 500);
   const msgs = [...dueAppts(now, (ap.data ?? []) as Appt[]), ...monthly(now, pl.count ?? 0, Object.fromEntries((ov.data ?? []).map((o) => [o.day, o.kind])))];
-  let sent = 0, failed = 0;
+  // i riepiloghi non bloccano gli avvisi degli appuntamenti: se i dati mancano si riprova al giro dopo
+  let failed = 0, sent = 0;
+  if (eveningTime(now) || questTime(now)) {
+    const { data, error } = await db.rpc("telegram_day", { d: today });
+    if (error || !data) failed++;
+    else {
+      if (questTime(now)) { const q = questReminder(now, data as DayData); if (q) msgs.push(q); }
+      if (eveningTime(now)) msgs.push(evening(now, data as DayData));
+    }
+  }
+  if (weekTime(now)) {
+    const { data, error } = await db.rpc("telegram_week", { mon: monday(now) });
+    if (error || !data) failed++; else msgs.push(week(now, data as WeekData));
+  }
   for (const m of msgs) {
     // prima si prenota la chiave, cosi' lo stesso avviso non parte due volte
     const { error } = await db.from("telegram_sent").insert({ key: m.key });

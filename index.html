@@ -293,7 +293,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "3.5";
+const APP_VERSION = "3.6";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -2068,8 +2068,8 @@ function parseAppt(txt,today){
 function openAppt(id){
   const a=id?appts.find(x=>x.id===id):null;
   if(a && a.source!=='risveglio'){ toast('Si modifica da '+a.source,getVar('--gold')); return; }
-  ap = a ? {id:a.id,phrase:'',title:a.title,day:a.day,time:hhmm(a.at_time),kind:a.kind,remind:a.remind,note:a.note||'',kindSet:true}
-         : {id:null,phrase:'',title:'',day:agDay||localDate(profile.timezone),time:'',kind:'personale',remind:'none',note:'',kindSet:false};
+  ap = a ? {id:a.id,phrase:'',title:a.title,day:a.day,time:hhmm(a.at_time),kind:a.kind,remind:a.remind,note:a.note||'',kindSet:true,remSet:true}
+         : {id:null,phrase:'',title:'',day:agDay||localDate(profile.timezone),time:'',kind:'personale',remind:'none',note:'',kindSet:false,remSet:false};
   ap.baseDay=ap.day;
   tab='appt'; render(); window.scrollTo(0,0);
   if(!a){ const i=$('#apPhrase'); if(i) i.focus(); }
@@ -2118,6 +2118,7 @@ function apRefresh(skip){
   set('#apTitle',ap.title); set('#apDay',ap.day||''); set('#apTime',ap.time);
   $('#apName').textContent=ap.day?dayName(ap.day)+' · '+DAY_TXT[dayKind(ap.day)]:'';
   $('#apWarn').innerHTML=apWarnHtml();
+  if(!ap.remSet) ap.remind=ap.time?'1h':'none';                  // v3.6: con un orario l'avviso si accende da solo
   $('#apKind').innerHTML=apChips('kind',AP_KIND); $('#apRem').innerHTML=apChips('remind',AP_REM);
 }
 function apInput(e){
@@ -2571,7 +2572,7 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='apnew') openAppt(null);
   else if(a==='apopen') openAppt(el.dataset.id);
   else if(a==='apcancel'){ ap=null; tab='cal'; render(); }
-  else if(a==='apset'){ ap[el.dataset.f]=el.dataset.v; if(el.dataset.f==='kind') ap.kindSet=true; apRefresh(); }
+  else if(a==='apset'){ ap[el.dataset.f]=el.dataset.v; if(el.dataset.f==='kind') ap.kindSet=true; if(el.dataset.f==='remind') ap.remSet=true; apRefresh(); }
   else if(a==='apday'){ ap.day=ap.baseDay=el.dataset.day; apRefresh(); }
   else if(a==='apsave') saveAppt(el);
   else if(a==='apdel'){ const id=ap.id; ap=null; tab='cal'; swipeDelete('appt',id); }

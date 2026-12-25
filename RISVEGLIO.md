@@ -321,7 +321,7 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 
 ### Agenda (v3.2)
 - La scheda Calendario è diventata **Agenda**: vista Giorno (settimana con turni), vista Mese, "Scrivi un appuntamento". Ferie, richiami e allenamento segnato sono in "Opzioni giorno".
-- Tabella `appointments`: `day` + `at_time` locali, `kind` lavoro/personale/allenamento, `remind` none/1h/1d (avvisi ancora da collegare a Telegram), `source` + `external_id` per le visite di NutriGest o altri programmi (sola lettura nell'app).
+- Tabella `appointments`: `day` + `at_time` locali, `kind` lavoro/personale/allenamento, `remind` none/1h/1d (avvisi su Telegram, v3.5), `source` + `external_id` per le visite di NutriGest o altri programmi (sola lettura nell'app).
 - Gli appuntamenti di tipo Allenamento sono un programma: **non** contano per FORZA né per la barra settimanale. Contano solo `calendar_events` e `workout_logs`.
 - `parseAppt` capisce la frase libera; `shiftClash` avvisa se si è di turno e `freeDaysNear` propone i giorni liberi vicini.
 - In Home, sotto il turno di oggi, compaiono gli appuntamenti del giorno.
@@ -347,11 +347,20 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Promemoria mensile dal 25 alle 10, e di nuovo negli ultimi due giorni, solo se il mese dopo non ha allenamenti in agenda.
 - Prova: Profilo, "Prova Telegram". Il turnario e' ricopiato in `logic.ts`: se cambia nell'app, cambiarlo anche li'.
 
+### Riepiloghi Telegram (v3.6)
+- Attivo e provato da Fabrizio il 25 dicembre 2026, nella chat del bot di Patrimonio.
+- Ogni sera alle 20:30: turno, appuntamenti e allenamento di domani.
+- Ogni sera alle 19: quest non ancora fatte e XP a rischio. Solo dopo INIZIA OGGI, solo se ne manca almeno una.
+- Domenica alle 18: allenamenti, kg, km, quest, XP, record, agenda della settimana dopo.
+- Nei giorni di turno arrivano come sempre (scelta di Fabrizio).
+- Gli appuntamenti nuovi con un orario hanno l'avviso un'ora prima gia' acceso, si puo' togliere.
+- Testi e orari in `riepiloghi.ts`; dati da `telegram_day(date)` e `telegram_week(date)`, riservate a service_role. `SKIP_PENALTY` e' ricopiato li'.
+
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
 2. ~~Agenda appuntamenti~~ ✅ (v3.2)
 3. Programma mensile: 2 forza (alta, bassa), 1 corsa (fondo e ripetute a settimane alterne), 1 skill calisthenics, nei giorni senza turno.
-4. Telegram: promemoria mensile per la programmazione e avvisi degli appuntamenti.
+4. ~~Telegram: promemoria mensile, avvisi degli appuntamenti, riepiloghi~~ ✅ (v3.6)
 5. Visite di NutriGest nell'agenda.
 
 ## Guasto GitHub del 6 agosto 2026 — CHIUSO
