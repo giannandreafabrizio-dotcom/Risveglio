@@ -293,7 +293,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "3.6";
+const APP_VERSION = "3.7";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -1994,22 +1994,29 @@ function dayKind(ds){
   if(ov==='libero') return 'riposo';
   return shiftFor(ds).kind;
 }
-const DAY_TXT={diurno:'Turno 8–20',notte:'Notte 20–8',smontante:'Smontante',riposo:'Riposo, tutto libero',
+const DAY_TXT={diurno:'Turno 8–20',notte:'Notte 20–8, libero fino alle 18:30',smontante:'Smontante',riposo:'Riposo, tutto libero',
   salto:'Salto turno, libero',ferie:'Ferie',richiamo:'Richiamo 8–20'};
 const DAY_SHORT={diurno:'8–20',notte:'20–8',smontante:'Smont.',riposo:'Riposo',salto:'Salto',ferie:'Ferie',richiamo:'8–20'};
 const dayCol = k => (SHIFT_COLOR[k]&&SHIFT_COLOR[k]!=='transparent') ? SHIFT_COLOR[k] : 'var(--dim)';
 
-/* messaggio se il turno si sovrappone, altrimenti '' */
-function shiftClash(ds,t){
+/* v3.7: un'ora e mezza di viaggio per andare e per tornare dalla caserma */
+const VIA_GIORNO='06:30', CASA_GIORNO='21:30', VIA_NOTTE='18:30', CASA_NOTTE='09:30';
+/* messaggio se il turno (viaggio compreso) si sovrappone, altrimenti ''.
+   Nei giorni di turno diurno niente appuntamenti di lavoro, a nessuna ora. */
+function shiftClash(ds,t,tipo){
   const k=dayKind(ds);
-  if((k==='diurno'||k==='richiamo') && (!t || (t>='08:00'&&t<'20:00'))) return 'Quel giorno lavori dalle 8 alle 20';
-  if(k==='notte' && t && t>='20:00') return 'Quella sera attacchi alle 20';
-  if(t && t<'08:00' && dayKind(addDays(ds,-1))==='notte') return 'A quell\'ora stai ancora facendo la notte';
+  if((k==='diurno'||k==='richiamo') && (!t || tipo==='lavoro' || (t>=VIA_GIORNO&&t<CASA_GIORNO))) return 'Quel giorno lavori 8–20: sei fuori casa dalle 6:30 alle 21:30';
+  if(k==='notte' && t){
+    if(t>=VIA_NOTTE) return 'Quel giorno fai la notte: alle 18:30 devi partire';
+    const min=1110-(+t.slice(0,2)*60 + +t.slice(3,5));            // 1110 = 18:30
+    if(min<60) return 'Quel giorno fai la notte: hai solo '+min+' minuti prima di partire';
+  }
+  if(t && t<CASA_NOTTE && dayKind(addDays(ds,-1))==='notte') return 'Finisci la notte alle 8: sei a casa verso le 9:30';
   return '';
 }
-function freeDaysNear(ds,t){
+function freeDaysNear(ds,t,tipo){
   const today=localDate(profile.timezone), out=[];
-  const ok=d=>!shiftClash(d,t) && !['diurno','notte','richiamo'].includes(dayKind(d));
+  const ok=d=>!shiftClash(d,t,tipo) && !['diurno','richiamo'].includes(dayKind(d));   // il giorno della notte e' libero fino alle 18:30
   for(let i=1;i<8;i++){ const d=addDays(ds,-i); if(d<today) break; if(ok(d)){ out.push(d); break; } }
   for(let i=1;i<15&&out.length<2;i++){ const d=addDays(ds,i); if(ok(d)) out.push(d); }
   return out;
@@ -2080,12 +2087,12 @@ function apChips(field,map){
 }
 function apWarnHtml(){
   if(!ap.day) return '';
-  const clash=shiftClash(ap.day,ap.time), same=ap.time?apOfDay(ap.day).find(x=>x.id!==ap.id&&hhmm(x.at_time)===ap.time):null;
+  const clash=shiftClash(ap.day,ap.time,ap.kind), same=ap.time?apOfDay(ap.day).find(x=>x.id!==ap.id&&hhmm(x.at_time)===ap.time):null;
   let h='';
   if(clash){
-    const days=freeDaysNear(ap.day,ap.time);
+    const days=freeDaysNear(ap.day,ap.time,ap.kind);
     h+=`<div class="apwarn"><b>${clash}</b>${days.length?`<div style="font-size:15px;margin:6px 0 10px">Giorni liberi più vicini:</div>
-      <div class="grid2">${days.map(d=>`<button type="button" class="apalt" data-action="apday" data-day="${d}">${dayShort(d)}<br><span style="font-size:14px">${({smontante:'smontante',riposo:'riposo',salto:'salto turno',ferie:'ferie'})[dayKind(d)]||''}</span></button>`).join('')}</div>`:''}</div>`;
+      <div class="grid2">${days.map(d=>`<button type="button" class="apalt" data-action="apday" data-day="${d}">${dayShort(d)}<br><span style="font-size:14px">${({notte:'fino alle 18:30',smontante:'smontante',riposo:'riposo',salto:'salto turno',ferie:'ferie'})[dayKind(d)]||''}</span></button>`).join('')}</div>`:''}</div>`;
   }
   if(same) h+=`<div class="apwarn"><b>Alle ${ap.time} hai già: ${esc(same.title)}</b></div>`;
   if(ap.day<localDate(profile.timezone)) h+='<div class="apwarn"><b>Attenzione: il giorno è già passato</b></div>';

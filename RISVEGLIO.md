@@ -357,6 +357,13 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Gli appuntamenti nuovi con un orario hanno l'avviso un'ora prima gia' acceso, si puo' togliere.
 - Testi e orari in `riepiloghi.ts`; dati da `telegram_day(date)` e `telegram_week(date)`, riservate a service_role. `SKIP_PENALTY` e' ricopiato li'.
 
+### Turni e appuntamenti (v3.7)
+- Viaggio casa-caserma: un'ora e mezza ad andare e a tornare (detto da Fabrizio).
+- Diurno 8-20: fuori casa 6:30-21:30, mai appuntamenti nutrizionali, a nessuna ora.
+- Notte 20-8: di giorno puo' avere visite, deve partire alle 18:30; il mattino dopo e' a casa alle 9:30.
+- Giorni senza turno: puo' lavorare come nutrizionista.
+- `shiftClash(ds,t,tipo)` e `freeDaysNear` applicano queste regole; il giorno della notte e' proposto tra le alternative.
+
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
 2. ~~Agenda appuntamenti~~ ✅ (v3.2)
