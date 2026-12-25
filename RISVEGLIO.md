@@ -349,6 +349,7 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 
 ### Riepiloghi Telegram (v3.6)
 - Attivo e provato da Fabrizio il 25 dicembre 2026, nella chat del bot di Patrimonio.
+- Ogni mattina alle 7: appuntamenti di oggi (non gli allenamenti), solo se ce ne sono.
 - Ogni sera alle 20:30: turno, appuntamenti e allenamento di domani.
 - Ogni sera alle 19: quest non ancora fatte e XP a rischio. Solo dopo INIZIA OGGI, solo se ne manca almeno una.
 - Domenica alle 18: allenamenti, kg, km, quest, XP, record, agenda della settimana dopo.

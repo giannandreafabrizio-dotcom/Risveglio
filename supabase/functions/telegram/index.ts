@@ -2,7 +2,7 @@
 // oppure dall'app con l'accesso di Fabrizio per il messaggio di prova.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Appt, dueAppts, isoDay, monthly, romeNow } from "./logic.ts";
-import { type DayData, evening, eveningTime, monday, questReminder, questTime, week, weekTime, type WeekData } from "./riepiloghi.ts";
+import { type DayData, evening, eveningTime, monday, morning, morningTime, questReminder, questTime, week, weekTime, type WeekData } from "./riepiloghi.ts";
 
 const OWNER = "00000000-0000-0000-0000-000000000001";
 const FABRIZIO = "ce9c6570-d185-4ffe-8865-2401778f5c24";
@@ -51,6 +51,11 @@ Deno.serve(async (req) => {
   const msgs = [...dueAppts(now, (ap.data ?? []) as Appt[]), ...monthly(now, pl.count ?? 0, Object.fromEntries((ov.data ?? []).map((o) => [o.day, o.kind])))];
   // i riepiloghi non bloccano gli avvisi degli appuntamenti: se i dati mancano si riprova al giro dopo
   let failed = 0, sent = 0;
+  if (morningTime(now)) {
+    const { data, error } = await db.rpc("telegram_day", { d: isoDay(now - 86400000) });
+    if (error || !data) failed++;
+    else { const m = morning(now, data as DayData); if (m) msgs.push(m); }
+  }
   if (eveningTime(now) || questTime(now)) {
     const { data, error } = await db.rpc("telegram_day", { d: today });
     if (error || !data) failed++;
