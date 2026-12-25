@@ -245,7 +245,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "2.9";
+const APP_VERSION = "3.0";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -277,7 +277,7 @@ function milestoneCrossed(prevMax,newMax){
 
 /* ---------- categorie ---------- */
 const CAT={
-  sport:{c:'#4FE0FF',ic:'⚔'}, cultura:{c:'#B57BFF',ic:'▤'},
+  sport:{c:'#4FE0FF',ic:'⚔'}, cultura:{c:'#B57BFF',ic:'▤'}, cura:{c:'#FF8FC7',ic:'✦',nome:'Cura di sé'},
   corsi:{c:'#FFC663',ic:'↗'}, meditazione:{c:'#4DFFA6',ic:'◈'}
 };
 
@@ -644,7 +644,8 @@ async function checkWeeklyBonus(today){
   weeklyBonusJustGiven=false;
   const {monday}=weekBounds(today);
   if(weekTrained>=WEEKLY_TARGET && profile.last_weekly_bonus_week!==monday){
-    const {updated}=await commitXp(WEEKLY_BONUS,'weekly_bonus',null,profile);
+    const {updated,error}=await commitXp(WEEKLY_BONUS,'weekly',null,profile);
+    if(error) return;
     await sb.from('profiles').update({last_weekly_bonus_week:monday}).eq('id',OWNER_ID);
     profile={...updated,last_weekly_bonus_week:monday};
     weeklyBonusJustGiven=true;
@@ -661,6 +662,7 @@ async function refreshWeekly(){
 
 /* ---------- penalità automatica: controllo giornaliero all'avvio ---------- */
 async function checkDailyPenalty(today){
+  if(!profile.start_date) return;                                // v3.0: penalita' ferme finche' non si preme INIZIA
   if(profile.last_penalty_check===today) return;                 // gia' controllato oggi
   if(!profile.last_penalty_check){                               // primo avvio: non punire a sorpresa
     await sb.from('profiles').update({last_penalty_check:today}).eq('id',OWNER_ID);
@@ -688,13 +690,14 @@ async function checkDailyPenalty(today){
   const doneBy={};
   (logs||[]).forEach(l=>{ doneBy[l.log_date]=(doneBy[l.log_date]||0)+1; });
 
-  const applied=[]; let emptyDay=false;
+  const applied=[]; let emptyDay=false, failed=false;
   for(const day of days){
     const done   = Math.min(doneBy[day]||0, total);
     const missed = total-done;
     const pen    = missed>0 ? Math.round(SKIP_PENALTY*missed/total) : 0;
     if(pen>0){
-      const {updated}=await commitXp(-pen,'penalty_auto',null,profile);
+      const {updated,error}=await commitXp(-pen,'penalty',null,profile);
+      if(error){ failed=true; break; }                                             // v3.0: non salvata, si riprova alla prossima apertura
       profile=updated;
       applied.push({day,done,total,pen});
       if(done===0) emptyDay=true;
@@ -706,8 +709,10 @@ async function checkDailyPenalty(today){
     profile.last_penalty_check=fmt(nx);
   }
 
-  await sb.from('profiles').update({last_penalty_check:today}).eq('id',OWNER_ID);
-  profile.last_penalty_check=today;
+  if(!failed){
+    await sb.from('profiles').update({last_penalty_check:today}).eq('id',OWNER_ID);
+    profile.last_penalty_check=today;
+  }
 
   if(emptyDay){
     await sb.from('profiles').update({streak_count:0}).eq('id',OWNER_ID);
@@ -837,7 +842,13 @@ async function syncXpFromLedger(){
 
 /* ---------- scrittura XP: registro + copia nel profilo ---------- */
 async function commitXp(delta,reason,refId,base){
-  await sb.from('xp_events').insert({user_id:OWNER_ID,delta,reason,ref_id:refId||null});
+  const {error}=await sb.from('xp_events').insert({user_id:OWNER_ID,delta,reason,ref_id:refId||null});
+  if(error){                                          // v3.0: il registro ha rifiutato la riga, lo si dice
+    console.error('xp_events',reason,error);
+    toast('XP non salvati, riprova',getVar('--red'));
+    return {updated:base,error,res:{level:base.level,currentXp:base.current_xp,
+      maxLevelReached:base.max_level_reached,rank:base.rank,newMilestone:null}};
+  }
   const prevMax=Math.max(base.max_level_reached||1,1);
   const led=await stateFromLedger();
   if(!led){                                           // fallback: comportamento pre-2.5
@@ -873,8 +884,13 @@ async function completeQuest(id){
   doneToday.add(id); sfxQuest(); render();                      // ottimistico
   const {error}=await sb.from('quest_logs').insert({user_id:OWNER_ID,quest_id:id,log_date:today,xp_awarded:q.xp_value});
   if(error){ doneToday.delete(id); toast('Errore, riprova',getVar('--red')); render(); return; }
-  let {updated,res}=await commitXp(q.xp_value,'quest',id,profile); profile=updated;
-  toast('+'+q.xp_value+' XP · '+q.category, CAT[q.category].c);
+  let {updated,res,error:xpErr}=await commitXp(q.xp_value,'quest',id,profile);
+  if(xpErr){                                          // quest e XP vanno insieme: si annulla anche la spunta
+    await sb.from('quest_logs').delete().eq('user_id',OWNER_ID).eq('quest_id',id).eq('log_date',today);
+    doneToday.delete(id); render(); return;
+  }
+  profile=updated;
+  toast('+'+q.xp_value+' XP · '+((CAT[q.category]||{}).nome||q.category), (CAT[q.category]||CAT.cultura).c);
   if(quests.every(x=>doneToday.has(x.id))){
     const combo=await commitXp(COMBO_BONUS,'combo',null,profile); profile=combo.updated;
     setTimeout(()=>{ toast('COMBO GIORNALIERA +'+COMBO_BONUS+' XP',getVar('--gold')); sfxCombo(); },750);
@@ -887,9 +903,19 @@ async function completeQuest(id){
   else if(leveled) levelUpModal(profile.level);
   render();
 }
+/* ---------- v3.0: inizio del percorso (da qui partono le penalita') ---------- */
+async function startPath(){
+  if(!await askConfirm('INIZIA IL PERCORSO','Da oggi ogni giorno vuoto costa '+SKIP_PENALTY+' XP. Livello e XP restano quelli attuali.','INIZIA')) return;
+  const today=localDate(profile.timezone);
+  const {error}=await sb.from('profiles').update({start_date:today,last_penalty_check:today}).eq('id',OWNER_ID);
+  if(error){ toast('Errore, riprova',getVar('--red')); return; }
+  profile={...profile,start_date:today,last_penalty_check:today};
+  sfxCombo(); toast('IL PERCORSO È INIZIATO',getVar('--glow')); render();
+}
 async function skipDay(){
   sfxBad();
-  const {updated}=await commitXp(-SKIP_PENALTY,'penalty',null,profile);
+  const {updated,error}=await commitXp(-SKIP_PENALTY,'penalty',null,profile);
+  if(error) return;
   await sb.from('profiles').update({streak_count:0}).eq('id',OWNER_ID);
   profile={...updated,streak_count:0}; toast('PENALITÀ −'+SKIP_PENALTY+' XP',getVar('--red')); render();
 }
@@ -1020,7 +1046,7 @@ function openQuestForm(id){
         style="width:100%;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--glow);font-size:14px;padding:10px;outline:none;margin-bottom:14px">
       <div class="mono" style="font-size:11px;color:var(--dim);letter-spacing:1px;margin-bottom:6px">CATEGORIA</div>
       <select data-q="category" style="width:100%;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--glow);font-size:14px;padding:10px;outline:none;margin-bottom:14px">
-        ${cats.map(c=>`<option value="${c}" ${q?.category===c?'selected':''}>${c.charAt(0).toUpperCase()+c.slice(1)}</option>`).join('')}
+        ${cats.map(c=>`<option value="${c}" ${q?.category===c?'selected':''}>${CAT[c].nome||c.charAt(0).toUpperCase()+c.slice(1)}</option>`).join('')}
       </select>
       <div class="mono" style="font-size:11px;color:var(--dim);letter-spacing:1px;margin-bottom:6px">XP (10–50)</div>
       <input data-q="xp" type="number" min="10" max="50" value="${q?.xp_value??20}"
@@ -1043,7 +1069,7 @@ async function saveQuestForm(){
     toast('Quest aggiornata',getVar('--green'));
   }else{
     const maxOrder=allQuests.reduce((m,q)=>Math.max(m,q.sort_order||0),0);
-    const {error}=await sb.from('quests').insert({title,subtitle:subtitle||null,category,xp_value:xp,
+    const {error}=await sb.from('quests').insert({user_id:OWNER_ID,title,subtitle:subtitle||null,category,xp_value:xp,
       frequency:'daily',is_active:true,sort_order:maxOrder+1});
     if(error){ toast('Errore salvataggio',getVar('--red')); return; }
     toast('Quest aggiunta',getVar('--green'));
@@ -1089,7 +1115,7 @@ function viewManageQuests(){
         <div style="flex:1;min-width:0">
           <b style="font-family:var(--disp);font-size:15px">${esc(q.title)}</b>
           <div class="mono" style="font-size:11px;color:var(--dim);margin-top:2px">${esc(q.subtitle||'')}</div>
-          <div class="mono" style="font-size:11px;color:${m.c};margin-top:4px">${q.category} · +${q.xp_value} XP${q.is_active?'':' · DISATTIVA'}</div>
+          <div class="mono" style="font-size:11px;color:${m.c};margin-top:4px">${m.nome||q.category} · +${q.xp_value} XP${q.is_active?'':' · DISATTIVA'}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:4px">
           <button data-action="qup" data-id="${q.id}" style="background:none;border:1px solid var(--line);color:var(--dim);width:44px;height:44px;font-size:13px" ${i===0?'disabled':''}>▲</button>
@@ -1179,6 +1205,9 @@ function viewHome(){
         <span style="color:${weekTrained>=WEEKLY_TARGET?'var(--green)':'var(--dim)'}">${Math.min(weekTrained,WEEKLY_TARGET)}/${WEEKLY_TARGET}${weekTrained>=WEEKLY_TARGET?' ✓':''}</span></div>
       <div class="bar"><i style="width:${Math.min(100,weekTrained/WEEKLY_TARGET*100)}%;background:linear-gradient(90deg,var(--green),var(--glow));box-shadow:0 0 12px var(--green)"></i></div>
     </div>
+    ${profile.start_date?'':`<div class="panel mb16" style="--pg:var(--gold)">
+      <div class="mono" style="font-size:12px;line-height:1.6;color:var(--text);margin-bottom:12px">Percorso non ancora iniziato: le penalità sono ferme.</div>
+      <button class="btnfull" data-action="startpath" style="background:linear-gradient(90deg,var(--gold),var(--glow))">INIZIA OGGI</button></div>`}
     <div class="row" style="margin-bottom:8px"><div class="lbl">Quest Giornaliere</div>
       <span class="mono" style="font-size:11px;color:${done===quests.length?'var(--green)':'var(--dim)'}">${done}/${quests.length}</span></div>
     <div class="stack">${qcards}</div>`;
@@ -1335,6 +1364,9 @@ const setsList   = s => s ? s.sets.map(x=>fmtKg(x.w)).join(' · ') : '';
 const exVolume   = s => s ? s.sets.reduce((a,x)=>a+x.w,0) : 0;
 const exBest     = id => exSessions(id).reduce((m,s)=>s.sets.reduce((mm,x)=>Math.max(mm,x.w),m),0);
 const setRows    = e => Math.max(1,(Number(e.sets_n)||3)+(extraSets[e.id]||0));
+/* v3.0: carico abituale (workout_exercises.start_kg), usato finche' non c'e' una sessione vera */
+const startKg    = (e,i) => { const a=e.start_kg||[]; return a.length ? Number(a[Math.min(i,a.length)-1]) : undefined; };
+const startList  = e => (e.start_kg||[]).map(fmtKg).join(' · ');
 const repsOf     = e => e.reps_txt || e.scheme || '';
 
 /* ---------- salvataggio dei carichi di oggi ---------- */
@@ -1346,10 +1378,10 @@ async function saveExerciseLogs(exId){
     const el=document.querySelector('input[data-set="'+exId+'|'+i+'"]');
     if(!el) continue;
     const v=parseFloat(String(el.value).replace(',','.'));
-    if(isNaN(v)||v<=0) continue;
+    if(isNaN(v)||v<0) continue;                       // v3.0: 0 = corpo libero
     rows.push({user_id:OWNER_ID,exercise_id:exId,log_date:today,set_no:i,weight:v});
   }
-  if(!rows.length){ toast('Scrivi almeno un peso',getVar('--red')); return; }
+  if(!rows.length){ toast('Scrivi il peso (0 = corpo libero)',getVar('--red')); return; }
   await sb.from('workout_logs').delete().eq('user_id',OWNER_ID).eq('exercise_id',exId).eq('log_date',today);
   const {error}=await sb.from('workout_logs').insert(rows);
   if(error){ toast('Errore salvataggio',getVar('--red')); return; }
@@ -1512,7 +1544,7 @@ function viewPlanUse(){
     if(openEx!==e.id){
       const info = done ? '<span style="color:var(--green)">✔ oggi : '+setsList(tod)+' kg</span>'
         : (prev ? e.sets_n+' × '+esc(repsOf(e))+' · prima: '+setsList(prev)
-                : e.sets_n+' × '+esc(repsOf(e))+' · mai fatto');
+                : e.sets_n+' × '+esc(repsOf(e))+((e.start_kg||[]).length?' · abituale: '+startList(e)+' kg':' · mai fatto'));
       return '<div class="panel" style="--pg:'+(done?'var(--green)':'var(--sys)')+';cursor:pointer" data-action="wex" data-id="'+e.id+'">'
         +'<div class="row"><div style="flex:1;min-width:0">'
         +'<b style="font-family:var(--disp);font-size:15px">'+esc(e.name)+'</b>'
@@ -1526,7 +1558,8 @@ function viewPlanUse(){
       const cur = tod  ? (tod.sets.find(s=>s.n===i)||{}).w  : undefined;
       const pw  = prev ? (prev.sets.find(s=>s.n===i)||{}).w : undefined;
       let val = draft[key]!==undefined ? draft[key]
-              : (cur!==undefined ? String(cur) : (pw!==undefined ? String(pw) : ''));
+              : (cur!==undefined ? String(cur) : (pw!==undefined ? String(pw)
+              : (!tod && !prev && startKg(e,i)!==undefined ? String(startKg(e,i)) : '')));
       rows+='<div style="display:grid;grid-template-columns:34px 1fr 62px;gap:8px;align-items:center;margin-bottom:7px">'
         +'<div class="mono" style="font-size:11px;color:var(--dim);text-align:center">'+i+'</div>'
         +'<input type="number" inputmode="decimal" step="0.5" data-set="'+key+'" value="'+val+'" placeholder="—" '
@@ -1541,7 +1574,7 @@ function viewPlanUse(){
       +esc(e.name)+' <span class="mono" style="font-size:11px;color:var(--sys)">◷</span></b>'
       +'<span class="mono" style="font-size:11px;color:var(--dim)">'+e.sets_n+' × '+esc(repsOf(e))+'</span></div>'
       +'<div class="mono" style="font-size:11px;color:var(--dim);margin-bottom:11px">'
-      +(prev?'ultima volta · '+dmy(prev.date)+' : '+setsList(prev)+' kg':'primo allenamento su questo esercizio')+'</div>'
+      +(prev?'ultima volta · '+dmy(prev.date)+' : '+setsList(prev)+' kg':((e.start_kg||[]).length?'carico abituale · '+startList(e)+' kg':'primo allenamento su questo esercizio'))+'</div>'
       +'<div style="display:grid;grid-template-columns:34px 1fr 62px;gap:8px;margin-bottom:6px">'
       +'<span class="mono" style="font-size:11px;letter-spacing:1px;color:var(--dim);text-align:center">SERIE</span>'
       +'<span class="mono" style="font-size:11px;letter-spacing:1px;color:var(--dim);text-align:center">KG</span>'
@@ -1559,6 +1592,8 @@ function viewPlanUse(){
   return '<div class="row mb14"><div><div class="lbl dim">Scheda</div><div class="hi">'+esc(p.name)+'</div></div>'
     +'<button class="mono" data-action="wback" style="padding:8px 12px;color:var(--sys);border:1px solid var(--line);background:transparent;font-size:11px">‹ Schede</button></div>'
     +'<div class="stack mb16">'+cards+empty+'</div>'
+    +(p.notes?'<div class="panel mb16" style="--pg:var(--gold)"><div class="lbl" style="color:var(--gold);margin-bottom:8px">Note</div>'
+      +'<div style="font-size:15px;line-height:1.5;white-space:pre-line">'+esc(p.notes)+'</div></div>':'')
     +'<button class="mono" data-action="wedit" style="width:100%;padding:11px;font-size:11px;letter-spacing:1px;'
     +'color:var(--violet);border:1px solid color-mix(in srgb,var(--violet) 45%,transparent);'
     +'background:color-mix(in srgb,var(--violet) 6%,transparent)">✎ MODIFICA QUESTA SCHEDA</button>';
@@ -2037,6 +2072,7 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='music') toggleMusic();
   else if(a==='spotify') openSpotify();
   else if(a==='skip') skipDay();
+  else if(a==='startpath') startPath();
   else if(a==='wopen'){ curPlan=el.dataset.id; openEx=null; wView='plan'; render(); }
   else if(a==='wback'){ wView='list'; openEx=null; render(); }
   else if(a==='wback2'){ wView='plan'; render(); }

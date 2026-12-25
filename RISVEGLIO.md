@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 10 agosto 2026 — versione nel repository e online: **2.9**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.0**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -21,7 +21,7 @@ App personale di routine in stile anime **Solo Leveling**: completo "quest" gior
 
 - **File principale**: `index.html` (unico file self-contained: HTML + CSS + JS)
 - **File di configurazione**: `config.js` — contiene SOLO le chiavi Supabase. Si crea una volta e non si tocca mai più. Quando arriva un `index.html` nuovo, si sostituisce e basta: nessuna chiave da reinserire.
-- **Versione**: costante `APP_VERSION` nel codice, mostrata in fondo alla schermata Profilo (serve per verificare che il telefono abbia l'ultima build). Attuale: 2.8
+- **Versione**: costante `APP_VERSION` nel codice, mostrata in fondo alla schermata Profilo (serve per verificare che il telefono abbia l'ultima build). Attuale: 3.0
 - **GitHub**: `github.com/giannandreafabrizio-dotcom/Risveglio` (attenzione: R maiuscola)
 - **URL live**: `https://giannandreafabrizio-dotcom.github.io/Risveglio/`
 - **Cartella locale**: `C:\Users\giann\Desktop\Routine`
@@ -60,7 +60,7 @@ I turni NON sono salvati nel database: sono CALCOLATI dalla funzione `shiftFor(d
 | profiles | livello, XP, max_level, rank, streak, timezone, last_penalty_check, last_weekly_bonus_week (1 riga, OWNER_ID) | ✅ in uso — da v2.5 è solo una **copia** del totale, non la fonte |
 | quests | definizioni quest giornaliere (title, subtitle, category, xp_value, frequency, is_active, sort_order) | ✅ in uso, gestibile dall'app (v1.8) |
 | quest_logs | 1 riga per quest completata per data (UNIQUE quest_id+data) | ✅ in uso |
-| xp_events | registro append-only di ogni variazione XP; reason: quest, combo, weekly_bonus, penalty, penalty_auto, special, manual | ✅ in uso — **fonte di verità del totale XP (v2.5)** |
+| xp_events | registro append-only di ogni variazione XP; reason ammessi dal database: quest, combo, weekly, penalty, special, manual | ✅ in uso — **fonte di verità del totale XP (v2.5)** |
 | workout_plans / workout_exercises | schede ed esercizi creati dall'app (v2.7); `sets_n` = quante serie, `reps_txt` = ripetizioni obiettivo | ✅ in uso — svuotate il 6 ago 2026, si riparte da zero |
 | workout_logs | un peso **per ogni serie**: `set_no` + `weight`, per esercizio e data (v2.7) | ✅ in uso |
 | shift_overrides | eccezioni turnario: `day` (date) + `kind` limitato a ferie / richiamo / libero, UNIQUE `user_id+day` | ✅ in uso — **creata il 10 ago 2026**, provata sull'iPhone lo stesso giorno |
@@ -290,6 +290,32 @@ La causa non è stata individuata: i log dell'API coprono solo poche decine di m
 Su decisione di Fabrizio i tre giorni arretrati sono stati **condonati**: `last_penalty_check` riportato a `2026-08-10`, profilo lasciato a 140 XP, livello 1. Il sistema nuovo parte pulito dal 10 agosto.
 **Se un giorno ricapitasse** (segnaposto avanzato senza righe di penalità), il rimedio è una riga SQL: riportare `last_penalty_check` alla data da cui si vuole ricontrollare e riaprire l'app — con la v2.9 il recupero fa il resto da solo.
 
+## Correzioni nascoste · Inizio del percorso · Carichi abituali (v3.0, 25 dic 2026)
+
+### Quattro errori che l'app non segnalava
+- **Penalità automatiche e bonus settimanale non venivano mai salvati**: il codice scriveva `penalty_auto` e `weekly_bonus`, motivi che il tipo `xp_reason` del database non conosce. Ora usa `penalty` e `weekly`. È quasi certamente la causa dell'anomalia del 10 agosto.
+- **Foto milestone**: le vecchie colonne `milestone_level` e `storage_path` erano obbligatorie e bloccavano il salvataggio. Ora sono facoltative; la foto Lv.1 caricata il 5 agosto è stata ricollegata.
+- **Nuova quest dall'app**: mancava `user_id`.
+- `commitXp` ora controlla l'esito: se gli XP non si salvano compare un avviso, la quest torna da fare e la penalità viene ritentata alla prossima apertura.
+
+### Inizio del percorso
+- Colonna `profiles.start_date`. Finché è vuota le penalità sono ferme e in Home c'è il bottone **INIZIA OGGI** (`startPath`).
+- Le penalità restano **piene** (−70 XP per giornata vuota): Fabrizio non vuole ammorbidirle.
+
+### Quest e schede
+- Categoria nuova `cura` (Cura di sé): Pulizia viso +10, Non fumare +25.
+- 11 schede caricate dai file di Fabrizio ("3 giorni", "Ipertrofia", "4 giorni") e 6 schede "I miei pesi" con i suoi esercizi abituali.
+- Colonna `workout_exercises.start_kg` (una cifra per serie): carico abituale, proposto nelle caselle finché non esiste una sessione vera. Non conta come allenamento.
+- `workout_plans.notes` ora si vede sotto la scheda (riscaldamento, circuiti, prossimi aumenti).
+- Peso **0 = corpo libero**, prima non si poteva salvare.
+
+### Prossimi lavori, in ordine
+1. Login e protezione dei dati (necessario prima di collegare NutriGest).
+2. Agenda appuntamenti: stile approvato da Fabrizio (Giorno, Mese, Nuovo appuntamento con frase libera e avviso se è di turno).
+3. Programma mensile: 2 forza (alta, bassa), 1 corsa (fondo e ripetute a settimane alterne), 1 skill calisthenics, nei giorni senza turno.
+4. Telegram: promemoria mensile per la programmazione e avvisi degli appuntamenti.
+5. Visite di NutriGest nell'agenda.
+
 ## Guasto GitHub del 6 agosto 2026 — CHIUSO
 
 **Non è un problema del progetto.** GitHub ha dichiarato ufficialmente sulla propria pagina di stato:
@@ -363,6 +389,8 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 14. ~~Icona vera sulla schermata Home dell'iPhone~~ ✅ (v2.9)
 15. Comodità da palestra ancora aperte: bottoni −2,5 / +2,5 accanto al peso, ritorno indietro scorrendo dal bordo, timer di recupero
 16. Idee future (aperte): vedi "Punti in sospeso"; grafico carichi per esercizio; storico XP (da `xp_events`); statistiche streak.
+
+17. ~~Correzione errori nascosti, inizio del percorso, carichi abituali~~ ✅ (v3.0)
 
 ## Regole di sviluppo — SEMPRE
 1. **Non rompere mai quello che funziona** — prima di modificare una funzione, leggerla tutta
