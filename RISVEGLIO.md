@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.4**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.5**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -339,6 +339,13 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Storico unico (`histOf`): stesso nome = stesso esercizio anche in schede diverse. Per questo le spinte per le spalle si chiamano "Spinte manubri spalle".
 - Grafico nello Storico: carico, kg spostati, ripetizioni (ultimi 24 allenamenti).
 - **Nike Run Club**: nessun collegamento diretto. Strada scelta: NRC → Salute dell'iPhone → Comando rapido → Risveglio (da costruire).
+
+### Avvisi Telegram (v3.5)
+- Funzione Supabase `telegram` (codice in `supabase/functions/telegram`), chiamata ogni 5 minuti da `pg_cron` (`risveglio-telegram`) con una chiave nel Vault. Legge l'agenda e invia; `telegram_sent` evita i doppioni.
+- Segreti da inserire SOLO nel pannello Supabase, mai nel repository o in chat: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. Finche' mancano, la funzione resta in attesa.
+- Il giorno prima = alle 18. Un'ora prima = 60 minuti, o alle 8 se l'appuntamento non ha orario.
+- Promemoria mensile dal 25 alle 10, e di nuovo negli ultimi due giorni, solo se il mese dopo non ha allenamenti in agenda.
+- Prova: Profilo, "Prova Telegram". Il turnario e' ricopiato in `logic.ts`: se cambia nell'app, cambiarlo anche li'.
 
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)

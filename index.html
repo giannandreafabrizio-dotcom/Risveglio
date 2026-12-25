@@ -293,7 +293,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "3.4";
+const APP_VERSION = "3.5";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -2106,7 +2106,7 @@ function viewAppt(){
     <div id="apWarn" aria-live="polite">${apWarnHtml()}</div>
     <div class="aplab">Tipo</div><div id="apKind" class="apchips">${apChips('kind',AP_KIND)}</div>
     <div class="aplab">Avviso su Telegram</div><div id="apRem" class="apchips">${apChips('remind',AP_REM)}</div>
-    <div style="font-size:14px;color:var(--dim);margin:-6px 0 14px">Gli avvisi partiranno quando colleghiamo Telegram.</div>
+    <div style="font-size:14px;color:var(--dim);margin:-6px 0 14px">Il giorno prima arriva alle 18. Senza orario, l'avviso in giornata arriva alle 8.</div>
     <label class="aplab" for="apNote">Note</label>
     <textarea id="apNote" class="apin" rows="2" style="height:auto;font-family:var(--disp)">${esc(ap.note)}</textarea>
     <button class="btnfull" data-action="apsave" style="padding:16px;margin-top:6px;background:linear-gradient(90deg,var(--sys),var(--glow))">SALVA APPUNTAMENTO</button>
@@ -2340,6 +2340,7 @@ function viewProfile(){
       <div class="mono" style="font-size:11px;color:var(--dim);letter-spacing:1px;margin-bottom:8px">DEMO · SIMULA FLUTTUAZIONE</div>
       <button class="demo" data-action="skip">✕ QUEST GIORNALIERA SALTATA (−${SKIP_PENALTY} XP)</button>
       <div class="mono" style="font-size:11px;color:var(--dim);text-align:center;margin-top:12px">versione ${APP_VERSION}</div>
+      <button data-action="tgtest" style="width:100%;margin-top:14px;font-size:16px;font-weight:600;color:var(--sys);border:1px solid var(--line);background:transparent">Prova Telegram</button>
       <button class="mono" data-action="logout" style="width:100%;padding:12px;margin-top:14px;font-size:12px;letter-spacing:1px;color:var(--dim);border:1px solid var(--line);background:transparent">ESCI DA QUESTO DISPOSITIVO</button></div>`;
 }
 
@@ -2537,6 +2538,7 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='skip') skipDay();
   else if(a==='startpath') startPath();
   else if(a==='logout') logout();
+  else if(a==='tgtest') tgTest(el);
   else if(a==='wopen'){ curPlan=el.dataset.id; openEx=null; wView='plan'; render(); }
   else if(a==='wback'){ wView='list'; openEx=null; render(); }
   else if(a==='wback2'){ wView='plan'; render(); }
@@ -2735,6 +2737,20 @@ function showStartError(err){
   $('#screen').innerHTML=`<div class="panel" style="--pg:var(--red);margin-top:40px">
     <div class="lbl" style="color:var(--red)">Errore</div>
     <p style="font-family:var(--mono);font-size:12px;line-height:1.5">${esc(err.message||String(err))}</p></div>`;
+}
+/* v3.5: chiede alla funzione 'telegram' su Supabase un messaggio di prova */
+async function tgTest(btn){
+  btn.disabled=true; btn.textContent='Invio in corso…';
+  let res=null; try{ const {data,error}=await sb.functions.invoke('telegram',{body:{}}); if(!error) res=data; }catch(e){}
+  btn.disabled=false; btn.textContent='Prova Telegram';
+  const why={segreti:'Mancano le chiavi del bot su Supabase',token:'Chiave del bot sbagliata',chat:'Numero della chat sbagliato'};
+  if(res&&res.ok) toast('MESSAGGIO INVIATO',getVar('--green'));
+  else await askInfo('Telegram non risponde',(res&&why[res.reason])||'Controlla la connessione e riprova.');
+}
+function askInfo(t,x){
+  const m=$('#special');
+  m.innerHTML='<div class="box"><div style="padding:22px 18px;text-align:center"><div style="font-size:21px;font-weight:700;margin-bottom:8px">'+esc(t)+'</div><div style="font-size:16px;color:var(--dim);margin-bottom:18px">'+esc(x)+'</div><button class="btnfull" data-action="close-special">HO CAPITO</button></div></div>';
+  m.style.display='grid';
 }
 async function logout(){
   if(!await askConfirm('ESCI','Per rientrare serviranno email e password. I dati restano al sicuro.','ESCI')) return;
