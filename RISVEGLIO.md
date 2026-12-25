@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.2**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.3**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -325,6 +325,14 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Gli appuntamenti di tipo Allenamento sono un programma: **non** contano per FORZA né per la barra settimanale. Contano solo `calendar_events` e `workout_logs`.
 - `parseAppt` capisce la frase libera; `shiftClash` avvisa se si è di turno e `freeDaysNear` propone i giorni liberi vicini.
 - In Home, sotto il turno di oggi, compaiono gli appuntamenti del giorno.
+
+### Allenamento serie per serie (v3.3, ispirato al funzionamento di Hevy)
+- Ogni serie ha peso, ripetizioni e spunta. La spunta salva subito (`toggleSet`), avvia il recupero (`startRest`) e a esercizio finito apre il successivo. Togliere la spunta cancella la serie.
+- `workout_logs.reps` ora viene usato; vincolo di una riga per esercizio, giorno e serie. `workout_exercises.rest_s` = recupero in secondi (predefinito 90).
+- Record: peso più alto o massimale stimato (Epley, fino a 12 ripetizioni) rispetto allo storico dello stesso esercizio nella stessa scheda; la prima volta non conta.
+- "Fine allenamento" mostra minuti, serie, kg spostati e record.
+- Da fare: super serie, serie di riscaldamento, grafici, storico unico per lo stesso esercizio in schede diverse.
+- Allenamenti di gennaio 2027 già in agenda: 4 a settimana dal 6 al 31.
 
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
