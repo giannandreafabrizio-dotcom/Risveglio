@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.0.1**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.1**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -26,7 +26,7 @@ App personale di routine in stile anime **Solo Leveling**: completo "quest" gior
 - **URL live**: `https://giannandreafabrizio-dotcom.github.io/Risveglio/`
 - **Cartella locale**: `C:\Users\giann\Desktop\Routine`
 - **Database**: Supabase, progetto `zxuexfhuxxmsleiqkoaz` (SEPARATO da NutriGest `zrhmspylnlklppvhgplp` — non confonderli!)
-- **Autenticazione**: nessuna (app personale, RLS disattivata, accesso con anon key)
+- **Autenticazione**: dal 25 dic 2026 (v3.1) email e password con Supabase Auth; RLS attiva su tutte le tabelle, risponde solo all'utente di Fabrizio
 - **ID utente fisso**: `00000000-0000-0000-0000-000000000001` (costante `OWNER_ID` nel codice)
 - **Dispositivi**: Windows laptop + iPhone 15 Pro Max (installata da Safari → Aggiungi a Home)
 - **Connettore Supabase**: dal 6 agosto 2026 Claude è collegato al database tramite il connettore ufficiale Supabase. Può leggere le tabelle e fare diagnosi da solo, senza chiedere copia-incolla di query.
@@ -312,8 +312,15 @@ Su decisione di Fabrizio i tre giorni arretrati sono stati **condonati**: `last_
 ### Icona anche sul Mac (v3.0.1)
 L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`) richiamati da `<head>` e da `manifest.webmanifest`. Il Mac non mostrava quella incorporata e usava la lettera R. Sul Mac, come sull'iPhone, per vederla bisogna togliere l'app dal Dock e riaggiungerla.
 
+### Login e protezione dei dati (v3.1)
+- Schermata di accesso (`showLogin`), sessione ricordata sul dispositivo, tasto "Esci da questo dispositivo" nel Profilo (`logout`).
+- `OWNER_ID` resta l'identificativo dei dati; le regole `solo_fabrizio` controllano invece l'utente che ha fatto l'accesso (`auth.uid()`).
+- Archivio foto privato: le foto si aprono con indirizzi temporanei (`createSignedUrl`).
+- **Nuove tabelle, sostituisce la regola 11**: RLS **attiva**, `grant all ... to authenticated` e una policy `solo_fabrizio` uguale a quella delle altre tabelle. Non disattivare mai RLS.
+- Password dimenticata: si cambia dal pannello Supabase, Authentication → Users.
+
 ### Prossimi lavori, in ordine
-1. Login e protezione dei dati (necessario prima di collegare NutriGest).
+1. ~~Login e protezione dei dati~~ ✅ (v3.1)
 2. Agenda appuntamenti: stile approvato da Fabrizio (Giorno, Mese, Nuovo appuntamento con frase libera e avviso se è di turno).
 3. Programma mensile: 2 forza (alta, bassa), 1 corsa (fondo e ripetute a settimane alterne), 1 skill calisthenics, nei giorni senza turno.
 4. Telegram: promemoria mensile per la programmazione e avvisi degli appuntamenti.
@@ -407,7 +414,7 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 8-bis. **`git pull` PRIMA di ogni sessione di lavoro**, dentro la cartella `Routine`. Da quando esiste più di un computer nella storia del progetto la regola è: prima si prende, poi si dà. Saltarlo porta prima o poi a due versioni in conflitto.
 9. GitHub Pages si aggiorna in ~30 secondi. Se l'iPhone mostra la versione vecchia: rimuovere l'icona dalla Home e riaggiungerla da Safari. Verificare `APP_VERSION` nel Profilo.
 10. I file `.js` su Windows NON si aprono col doppio clic: tasto destro → Apri con. **Usare VS Code, non il Blocco note**: `index.html` supera i 300.000 caratteri e contiene due righe lunghissime di base64, il Blocco note si impalla.
-11. Nuove tabelle: RLS disattivata + `grant all ... to anon` + `notify pgrst, 'reload schema';`. All'avviso **"Potential issue detected / creates a table without RLS"** premere SEMPRE il bottone **giallo "Run without RLS"**, mai il verde. Il verde ("Run and enable RLS") accende la protezione e l'app, che entra con la chiave `anon` senza login, non riesce più a leggere né scrivere quella tabella. **Rimedio se succede** (capitato il 3 ago 2026 con `stat_logs`): eseguire `alter table public.<tabella> disable row level security;` seguito da `notify pgrst, 'reload schema';` — nessun dato viene perso.
+11. **(SUPERATA dalla v3.1: vedi "Login e protezione dei dati")** Nuove tabelle: RLS disattivata + `grant all ... to anon` + `notify pgrst, 'reload schema';`. All'avviso **"Potential issue detected / creates a table without RLS"** premere SEMPRE il bottone **giallo "Run without RLS"**, mai il verde. Il verde ("Run and enable RLS") accende la protezione e l'app, che entra con la chiave `anon` senza login, non riesce più a leggere né scrivere quella tabella. **Rimedio se succede** (capitato il 3 ago 2026 con `stat_logs`): eseguire `alter table public.<tabella> disable row level security;` seguito da `notify pgrst, 'reload schema';` — nessun dato viene perso.
 12. Aggiornare QUESTO file quando cambia qualcosa di strutturale.
 13. Testare penalità/rollover settimanale in locale: cambiare temporaneamente la data del PC o modificare `last_penalty_check`/`last_weekly_bonus_week` da SQL; ripristinare la data dopo.
 14. Le quest giornaliere si gestiscono dall'app (Profilo → "⚙ Gestisci Quest"): niente più SQL manuale.

@@ -247,7 +247,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "3.0.1";
+const APP_VERSION = "3.1";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -752,11 +752,11 @@ async function loadBooks(){
 async function loadPhotos(){
   const {data}=await sb.from('progress_photos').select('*').eq('user_id',OWNER_ID);
   photos={};
-  (data||[]).forEach(p=>{
-    const {data:pub}=sb.storage.from(PHOTO_BUCKET).getPublicUrl(p.path);
-    const bust = p.created_at ? new Date(p.created_at).getTime() : 0;
-    photos[p.level]={ path:p.path, url:pub.publicUrl+'?t='+bust };
-  });
+  /* v3.1: archivio privato, ogni foto si apre con un indirizzo temporaneo (12 ore) */
+  await Promise.all((data||[]).map(async p=>{
+    const {data:sg}=await sb.storage.from(PHOTO_BUCKET).createSignedUrl(p.path,43200);
+    photos[p.level]={ path:p.path, url:(sg&&sg.signedUrl)||'' };
+  }));
 }
 function pickPhoto(level){
   uploadLevel=level;
@@ -1884,7 +1884,8 @@ function viewProfile(){
     <div style="margin-top:22px;padding-top:14px;border-top:1px solid var(--line)">
       <div class="mono" style="font-size:11px;color:var(--dim);letter-spacing:1px;margin-bottom:8px">DEMO · SIMULA FLUTTUAZIONE</div>
       <button class="demo" data-action="skip">✕ QUEST GIORNALIERA SALTATA (−${SKIP_PENALTY} XP)</button>
-      <div class="mono" style="font-size:11px;color:var(--dim);text-align:center;margin-top:12px">versione ${APP_VERSION}</div></div>`;
+      <div class="mono" style="font-size:11px;color:var(--dim);text-align:center;margin-top:12px">versione ${APP_VERSION}</div>
+      <button class="mono" data-action="logout" style="width:100%;padding:12px;margin-top:14px;font-size:12px;letter-spacing:1px;color:var(--dim);border:1px solid var(--line);background:transparent">ESCI DA QUESTO DISPOSITIVO</button></div>`;
 }
 
 /* ---------- sezione Quest Speciali nel Profilo ---------- */
@@ -2075,6 +2076,7 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='spotify') openSpotify();
   else if(a==='skip') skipDay();
   else if(a==='startpath') startPath();
+  else if(a==='logout') logout();
   else if(a==='wopen'){ curPlan=el.dataset.id; openEx=null; wView='plan'; render(); }
   else if(a==='wback'){ wView='list'; openEx=null; render(); }
   else if(a==='wback2'){ wView='plan'; render(); }
@@ -2210,6 +2212,52 @@ async function checkUpdate(){
   }catch(e){ /* offline o apertura in locale: si prosegue normalmente */ }
 }
 
+/* ---------- v3.1: accesso con email e password ----------
+   La sessione resta salvata sul dispositivo: si entra una volta sola.
+   Il database risponde solo all'utente di Fabrizio (regole RLS). */
+function showLogin(msg){
+  bootHide();
+  $('#nav').style.display='none'; $('#special').style.display='none';
+  const inp='width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--glow);padding:12px;outline:none;margin-bottom:14px;border-radius:0';
+  $('#screen').innerHTML=`<div class="lbl dim" style="margin-top:48px">System · Risveglio</div><div class="hi mb16">Identificati, Cacciatore</div>
+    <form id="loginForm" class="panel" style="--pg:var(--sys)">
+      <label for="lgMail" style="display:block;font-size:15px;margin-bottom:6px">Email</label>
+      <input id="lgMail" type="email" autocomplete="username" autocapitalize="none" required style="${inp}">
+      <label for="lgPw" style="display:block;font-size:15px;margin-bottom:6px">Password</label>
+      <input id="lgPw" type="password" autocomplete="current-password" required style="${inp}">
+      <div id="lgErr" aria-live="polite" style="font-size:15px;color:var(--red);min-height:20px;margin-bottom:10px">${esc(msg||'')}</div>
+      <button class="btnfull" id="lgBtn" type="submit" style="background:linear-gradient(90deg,var(--sys),var(--glow))">ENTRA</button>
+    </form>`;
+  $('#loginForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const btn=$('#lgBtn'), err=$('#lgErr'); btn.disabled=true; err.textContent='';
+    let error=null;
+    try{ ({error}=await sb.auth.signInWithPassword({email:$('#lgMail').value.trim(),password:$('#lgPw').value})); }
+    catch(x){ error=x; }
+    if(error){
+      btn.disabled=false;
+      err.textContent=/invalid login/i.test(error.message||'')?'Email o password sbagliata.':'Accesso non riuscito. Controlla la connessione e riprova.';
+      return;
+    }
+    openApp();
+  });
+}
+function openApp(){
+  $('#nav').style.display=''; $('#screen').innerHTML='<div class="mono" style="font-size:12px;color:var(--dim);margin-top:40px">caricamento…</div>';
+  tab='home';
+  load().catch(showStartError);
+}
+function showStartError(err){
+  bootHide();
+  $('#screen').innerHTML=`<div class="panel" style="--pg:var(--red);margin-top:40px">
+    <div class="lbl" style="color:var(--red)">Errore</div>
+    <p style="font-family:var(--mono);font-size:12px;line-height:1.5">${esc(err.message||String(err))}</p></div>`;
+}
+async function logout(){
+  if(!await askConfirm('ESCI','Per rientrare serviranno email e password. I dati restano al sicuro.','ESCI')) return;
+  await sb.auth.signOut({scope:'local'}); location.reload();
+}
+
 /* ---------- avvio ---------- */
 (function start(){
   checkUpdate();                                // v2.6: controlla se online c'è una versione più nuova
@@ -2222,9 +2270,9 @@ async function checkUpdate(){
     return;
   }
   sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
-  load().catch(err=>{ bootHide(); $('#screen').innerHTML=`<div class="panel" style="--pg:var(--red);margin-top:40px">
-    <div class="lbl" style="color:var(--red)">Errore</div>
-    <p style="font-family:var(--mono);font-size:12px;line-height:1.5">${esc(err.message||String(err))}</p></div>`; });
+  sb.auth.getSession().then(({data})=>{
+    if(data&&data.session) openApp(); else showLogin();
+  }).catch(showStartError);
 })();
 </script>
 </body>
