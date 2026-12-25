@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.3**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.4**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -331,8 +331,14 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - `workout_logs.reps` ora viene usato; vincolo di una riga per esercizio, giorno e serie. `workout_exercises.rest_s` = recupero in secondi (predefinito 90).
 - Record: peso più alto o massimale stimato (Epley, fino a 12 ripetizioni) rispetto allo storico dello stesso esercizio nella stessa scheda; la prima volta non conta.
 - "Fine allenamento" mostra minuti, serie, kg spostati e record.
-- Da fare: super serie, serie di riscaldamento, grafici, storico unico per lo stesso esercizio in schede diverse.
 - Allenamenti di gennaio 2027 già in agenda: 4 a settimana dal 6 al 31.
+
+### Super serie, riscaldamento, grafici (v3.4)
+- Super serie: `workout_exercises.ss_prev` = legato all'esercizio sopra (`groupOf`). Il gruppo si apre insieme e il recupero parte solo a giro finito.
+- Riscaldamento: serie con `set_no` negativo in `workout_logs` (fino a 3, proposte al 50, 70 e 85%). Non contano per serie, kg spostati, record e storico (`work` / `warm`).
+- Storico unico (`histOf`): stesso nome = stesso esercizio anche in schede diverse. Per questo le spinte per le spalle si chiamano "Spinte manubri spalle".
+- Grafico nello Storico: carico, kg spostati, ripetizioni (ultimi 24 allenamenti).
+- **Nike Run Club**: nessun collegamento diretto. Strada scelta: NRC → Salute dell'iPhone → Comando rapido → Risveglio (da costruire).
 
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
