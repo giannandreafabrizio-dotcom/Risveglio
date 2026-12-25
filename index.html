@@ -202,6 +202,27 @@ body::before{content:"";position:fixed;left:0;right:0;top:-160px;height:140px;po
 .stp{width:38px;height:36px;flex:0 0 auto;background:rgba(255,255,255,.04);border:1px solid var(--line);
   color:var(--glow);font-family:var(--mono);font-size:14px}
 
+/* ---- agenda (v3.2) ---- */
+.agsw{display:flex;border:1px solid var(--line)}.agsw button{border:none;background:none;color:var(--text);padding:0 15px;font-size:16px;font-weight:600}
+.agsw button.on{background:var(--glow);color:#05070F}
+.agarr{width:48px;height:44px;border:1px solid var(--line);background:none;color:var(--sys);font-size:20px;font-weight:600}
+.agweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.agday{height:86px;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:2px;background:#0B1222;border:1px solid #1D2F4E;color:var(--text)}
+.agday b{font-size:22px;line-height:1.05}.agday i{width:7px;height:7px;border-radius:50%;margin-top:3px}.agday.on{background:var(--glow);border-color:var(--glow);color:#05070F}
+.agmonth{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.agmonth em{font-style:normal;font-size:14px;font-weight:600;color:var(--dim)}
+.agcell{height:54px;padding:5px 0;border:1px solid #1D2F4E;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:6px}
+.agcell b{font-size:18px;line-height:1.1}.agcell span{display:flex;gap:3px}.agcell i{width:8px;height:8px;border-radius:50%}
+.agleg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:14px;font-weight:600}.agleg span{display:flex;align-items:center;gap:6px}.agleg i{width:10px;height:10px}
+.agnew{position:fixed;left:50%;transform:translateX(-50%);width:min(448px,calc(100% - 32px));bottom:calc(84px + env(safe-area-inset-bottom));height:56px;z-index:15;
+  display:flex;align-items:center;justify-content:space-between;padding:0 5px 0 16px;background:#0E1A30;border:1px solid var(--sys);color:#B4C1DE;font-size:17px;font-weight:600}
+.agnew b{width:44px;height:44px;display:grid;place-items:center;background:var(--glow);color:#05070F;font-size:28px;line-height:1}
+.aplab{display:block;font-size:15px;font-weight:600;color:var(--dim);margin-bottom:5px}
+.apin{width:100%;min-width:0;height:50px;padding:10px 12px;margin-bottom:14px;background:#0E1A30;border:1px solid #2B4670;border-radius:0;color:var(--text);font-family:var(--disp);font-weight:600;outline:none;-webkit-appearance:none;appearance:none;color-scheme:dark}
+.apchips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.apchip{padding:0 2px;height:46px;background:#0B1222;border:1px solid #2B4670;color:var(--text);font-size:15px;font-weight:600}.apchip.on{background:var(--glow);border-color:var(--glow);color:#05070F}
+.apwarn{padding:13px 14px;margin:0 0 14px;background:#2A2110;border:1px solid #9A7630}.apwarn b{font-size:17px;color:var(--gold)}
+.apalt{border:1px solid var(--gold);background:none;color:var(--gold);font-size:16px;font-weight:700}
+
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -222,7 +243,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:-160px;height:140px;po
 <nav id="nav">
   <button data-tab="home" class="on"><span class="ni">⚡</span><span class="nt">Quest</span></button>
   <button data-tab="workout"><span class="ni">🏋</span><span class="nt">Schede</span></button>
-  <button data-tab="cal"><span class="ni">▦</span><span class="nt">Calendario</span></button>
+  <button data-tab="cal"><span class="ni">▦</span><span class="nt">Agenda</span></button>
   <button data-tab="lib"><span class="ni">▤</span><span class="nt">Libreria</span></button>
   <button data-tab="me"><span class="ni">◈</span><span class="nt">Profilo</span></button>
 </nav>
@@ -247,7 +268,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "3.1";
+const APP_VERSION = "3.2";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -441,6 +462,7 @@ async function load(){
   await measureMetrics();
   await loadStats();
   await checkSpecialQuests();
+  await loadCal(true);                // v3.2: turni corretti e appuntamenti anche in Home
   render();
   if($('#special').style.display!=='grid') welcomeCheck();   // benvenuto (non copre altri avvisi)
 }
@@ -1138,12 +1160,13 @@ function viewManageQuests(){
 
 /* ---------- rendering ---------- */
 function render(){
-  const navTab = (tab==='status'||tab==='reg') ? 'home' : (tab==='manage' ? 'me' : tab);
+  const navTab = (tab==='status'||tab==='reg') ? 'home' : (tab==='manage' ? 'me' : tab==='appt' ? 'cal' : tab);
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===navTab));
   const s=$('#screen');
   if(tab==='home') s.innerHTML=viewHome();
   else if(tab==='workout') s.innerHTML=viewWorkout();
   else if(tab==='cal') s.innerHTML=viewCalendar();
+  else if(tab==='appt') s.innerHTML=viewAppt();
   else if(tab==='lib') s.innerHTML=viewLibrary();
   else if(tab==='me') s.innerHTML=viewProfile();
   else if(tab==='manage') s.innerHTML=viewManageQuests();
@@ -1169,7 +1192,7 @@ function viewHome(){
       <div class="xp">+${q.xp_value}</div>
       <div class="ck">${isDone?'✔':''}</div></div>`;
   }).join('');
-  const todayS=localDate(profile.timezone), sh=shiftFor(todayS);
+  const todayS=localDate(profile.timezone), sh={...shiftFor(todayS),kind:dayKind(todayS)};
   const shC=(SHIFT_COLOR[sh.kind]&&SHIFT_COLOR[sh.kind]!=='transparent')?SHIFT_COLOR[sh.kind]:'#8FA3C8';
   const playing=bgmOk&&bgm&&!bgm.paused;
   return `
@@ -1184,11 +1207,12 @@ function viewHome(){
         <div class="mono" style="color:var(--gold)">🔥 ${profile.streak_count}</div>
       </div>
     </div>
-    <div class="panel mb16" style="--pg:${shC};padding:10px 14px">
+    <div class="panel mb16" style="--pg:${shC};padding:10px 14px;cursor:pointer" data-action="goagenda">
       <div class="row mono" style="font-size:11px">
-        <span style="letter-spacing:1px;color:${shC}">${sh.icon?sh.icon+' ':''}OGGI · ${(SHIFT_TXT[sh.kind]||'').toUpperCase()}</span>
+        <span style="letter-spacing:1px;color:${shC}">${sh.icon?sh.icon+' ':''}OGGI · ${(SHIFT_TXT[sh.kind]||DAY_TXT[sh.kind]||'').toUpperCase()}</span>
         <span style="color:var(--dim)">${sh.label||''}</span>
       </div>
+      ${apOfDay(todayS).map(a=>`<div style="display:flex;gap:12px;font-size:16px;font-weight:600;margin-top:8px"><span class="mono" style="font-size:14px;color:var(--dim);flex:0 0 44px;padding-top:1px">${hhmm(a.at_time)||'—'}</span><span style="min-width:0;overflow-wrap:anywhere">${esc(a.title)}</span></div>`).join('')}
     </div>
     <div class="panel mb16" style="--pg:var(--sys);cursor:pointer" data-action="status">
       <div class="row">
@@ -1658,15 +1682,16 @@ function viewExHistory(){
 }
 
 /* ---- CALENDARIO (turni calcolati + eccezioni dal database) ---- */
-async function loadCal(){
+async function loadCal(skipRender){
   const [{data},{data:evs}]=await Promise.all([
     sb.from('shift_overrides').select('*').eq('user_id',OWNER_ID),
-    sb.from('calendar_events').select('*').eq('user_id',OWNER_ID)
+    sb.from('calendar_events').select('*').eq('user_id',OWNER_ID),
+    loadAppts()
   ]);
   overrides={}; (data||[]).forEach(o=>overrides[o.day]=o.kind);
   events={}; (evs||[]).forEach(e=>{ const d=e.starts_at.slice(0,10); (events[d]=events[d]||[]).push(e); });
   ferieCount=(data||[]).filter(o=>o.kind==='ferie'&&o.day.startsWith(String(new Date().getFullYear()))).length;
-  cLoaded=true; render();
+  cLoaded=true; if(!skipRender) render();
 }
 async function toggleTraining(day){
   const ex=(events[day]||[])[0];
@@ -1714,58 +1739,268 @@ function dayMenu(day){
   const m=$('#special'); m.innerHTML=box; m.style.display='grid';
 }
 
-function viewCalendar(){
-  if(!cLoaded){ loadCal(); return `<div class="lbl dim">Pianificazione</div><div class="hi mb14">Calendario</div>
-    <div class="mono" style="font-size:12px;color:var(--dim)">caricamento…</div>`; }
-  const now=new Date();
-  if(!calMonth) calMonth={y:now.getFullYear(),m:now.getMonth()};
-  const {y,m}=calMonth;
-  const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
-  const first=new Date(y,m,1), start=((first.getDay()+6)%7); // lunedì = 0
-  const ndays=new Date(y,m+1,0).getDate();
-  const todayStr=iso(now);
+/* ============================================================
+   AGENDA (v3.2) - appuntamenti di lavoro e personali
+   Tabella: appointments (giorno e ora locali, senza fuso orario).
+   source = 'risveglio' per quelli scritti qui; altri programmi (NutriGest)
+   useranno il proprio nome in source e il loro codice in external_id.
+   Un appuntamento "Allenamento" e' un programma: NON conta come allenamento
+   fatto finche' non lo si segna con "Segna allenamento".
+   ============================================================ */
+const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+const GIORNI=['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'];
+const AP_KIND={lavoro:{n:'Lavoro',c:'#4DFFA6'},personale:{n:'Personale',c:'#C79BFF'},allenamento:{n:'Allenamento',c:'#6FE9FF'}};
+const AP_REM={none:'Nessuno','1h':"Un'ora prima",'1d':'Il giorno prima'};
+let appts=[], apptsOk=true, agView='day', agDay=null, ap=null;
 
-  let cells='';
-  for(let i=0;i<start;i++) cells+='<div></div>';
-  for(let d=1;d<=ndays;d++){
-    const ds=iso(new Date(y,m,d));
-    const s=shiftFor(ds), ov=overrides[ds];
-    const kind = ov ? (ov==='libero'?'riposo':ov) : s.kind;
-    const col=SHIFT_COLOR[kind]||'transparent';
-    const filled = col!=='transparent';
-    const lab = ov==='ferie'?'FER' : ov==='richiamo'?'EXT' : ov==='libero'?'' : s.label;
-    const ic  = ov==='ferie'?'✈' : ov==='richiamo'?'☀' : ov==='libero'?'' : s.icon;
-    const isToday = ds===todayStr;
-    cells+=`<div data-action="day" data-day="${ds}" style="aspect-ratio:1;padding:4px;cursor:pointer;position:relative;
-      border:1px solid ${isToday?'var(--glow)':'var(--line)'};
-      background:${filled?`color-mix(in srgb,${col} 20%,transparent)`:'rgba(255,255,255,.02)'};
-      box-shadow:${isToday?'0 0 10px -3px var(--glow)':'none'};display:flex;flex-direction:column;justify-content:space-between">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <span style="font-family:var(--disp);font-size:13px;font-weight:600;color:${filled?col:'var(--dim)'}">${d}</span>
-        <span style="font-size:11px;color:${filled?col:'transparent'}">${ic}</span></div>
-      <span class="mono" style="font-size:11px;letter-spacing:.5px;color:${filled?col:'transparent'}">${lab}</span>
-      ${(events[ds]||[]).length?'<i style="position:absolute;bottom:3px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--glow);box-shadow:0 0 6px var(--glow)"></i>':''}</div>`;
+const dObj   = ds => { const [y,m,d]=ds.split('-').map(Number); return new Date(y,m-1,d,12); };
+const addDays= (ds,n) => { const d=dObj(ds); d.setDate(d.getDate()+n); return iso(d); };
+const dayName= ds => GIORNI[dObj(ds).getDay()]+' '+dObj(ds).getDate();
+const dayShort=ds => GIORNI[dObj(ds).getDay()].slice(0,3)+' '+dObj(ds).getDate()+' '+MESI_ABBR[dObj(ds).getMonth()].toLowerCase();
+const hhmm   = t => t ? String(t).slice(0,5) : '';
+const apOfDay= ds => appts.filter(a=>a.day===ds && !isPending('appt',a.id))
+                          .sort((a,b)=>(a.at_time||'').localeCompare(b.at_time||''));
+
+async function loadAppts(){
+  const {data,error}=await sb.from('appointments').select('*').eq('user_id',OWNER_ID)
+    .gte('day',addDays(localDate(profile.timezone),-400)).order('day');
+  apptsOk=!error; if(!error) appts=data||[];
+}
+
+/* turno del giorno, ferie e richiami compresi */
+function dayKind(ds){
+  const ov=overrides[ds];
+  if(ov==='ferie'||ov==='richiamo') return ov;
+  if(ov==='libero') return 'riposo';
+  return shiftFor(ds).kind;
+}
+const DAY_TXT={diurno:'Turno 8–20',notte:'Notte 20–8',smontante:'Smontante',riposo:'Riposo, tutto libero',
+  salto:'Salto turno, libero',ferie:'Ferie',richiamo:'Richiamo 8–20'};
+const DAY_SHORT={diurno:'8–20',notte:'20–8',smontante:'Smont.',riposo:'Riposo',salto:'Salto',ferie:'Ferie',richiamo:'8–20'};
+const dayCol = k => (SHIFT_COLOR[k]&&SHIFT_COLOR[k]!=='transparent') ? SHIFT_COLOR[k] : 'var(--dim)';
+
+/* messaggio se il turno si sovrappone, altrimenti '' */
+function shiftClash(ds,t){
+  const k=dayKind(ds);
+  if((k==='diurno'||k==='richiamo') && (!t || (t>='08:00'&&t<'20:00'))) return 'Quel giorno lavori dalle 8 alle 20';
+  if(k==='notte' && t && t>='20:00') return 'Quella sera attacchi alle 20';
+  if(t && t<'08:00' && dayKind(addDays(ds,-1))==='notte') return 'A quell\'ora stai ancora facendo la notte';
+  return '';
+}
+function freeDaysNear(ds,t){
+  const today=localDate(profile.timezone), out=[];
+  const ok=d=>!shiftClash(d,t) && !['diurno','notte','richiamo'].includes(dayKind(d));
+  for(let i=1;i<8;i++){ const d=addDays(ds,-i); if(d<today) break; if(ok(d)){ out.push(d); break; } }
+  for(let i=1;i<15&&out.length<2;i++){ const d=addDays(ds,i); if(ok(d)) out.push(d); }
+  return out;
+}
+
+/* ---------- frase libera -> giorno, ora, tipo, titolo ---------- */
+function parseAppt(txt,today){
+  let s=' '+txt.replace(/\s+/g,' ').trim()+' ', day=null, time=null;
+  const cut=(re,fn)=>{ const m=s.match(re); if(!m) return false; if(fn(m)===false) return false; s=s.replace(m[0],' '); return true; };
+  const L='(?<![0-9a-zà-ù])', R='(?![0-9a-zà-ù])', X=(p)=>new RegExp(L+p+R,'i');
+  const p2=n=>String(n).padStart(2,'0');
+  /* ora */
+  let part='';
+  cut(X('(?:di |del |della |la |nel )?(mattina|mattino|pomeriggio|sera)'),m=>{ part=m[1].toLowerCase(); });
+  const setT=(h,mi,preciso)=>{ h=+h; mi=+mi||0; if(h>24||mi>59) return false; if(h===24) h=0;
+    if(h<12 && (part==='pomeriggio'||part==='sera')) h+=12;
+    else if(!preciso && !part && h>=1 && h<=6) h+=12;      // "alle 4" = 16, "alle 9" = 9
+    time=p2(h)+':'+p2(mi); };
+  cut(X("(?:alle|ore|per le|verso le|h) ?(\\d{1,2}) e (mezz[ao]|un quarto|tre quarti)"),m=>setT(m[1],/mezz/i.test(m[2])?30:/tre/i.test(m[2])?45:15))
+  || cut(X('(?:alle|ore|per le|verso le|h)? ?(\\d{1,2})[:.](\\d{2})(?![/.\\-]\\d)'),m=>setT(m[1],m[2],m[1].length===2))
+  || cut(X("(?:alle|ore|per le|verso le|h) ?(\\d{1,2})"),m=>setT(m[1],0,m[1].length===2))
+  || cut(X("all[' ’]una(?: e mezza)?"),m=>{ time=/mezza/i.test(m[0])?'13:30':'13:00'; })
+  || cut(X('a mezzogiorno'),()=>{ time='12:00'; });
+  /* giorno */
+  const [ty,tm,td]=today.split('-').map(Number);
+  const mk=(y,m,d)=>{ const o=new Date(y,m-1,d,12); return (o.getMonth()===m-1&&o.getDate()===d)?iso(o):null; };
+  const M='gen(?:naio)?|feb(?:braio)?|mar(?:zo)?|apr(?:ile)?|mag(?:gio)?|giu(?:gno)?|lug(?:lio)?|ago(?:sto)?|set(?:tembre)?|ott(?:obre)?|nov(?:embre)?|dic(?:embre)?';
+  const MI=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+  const W='(?:luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)', WP='(?:'+W+' )?(?:il |giorno )?';
+  const full=(d,m,y)=>{ d=+d;m=+m; if(m<1||m>12) return false; if(y){ y=+y; if(y<100) y+=2000; day=mk(y,m,d); }
+    else { day=mk(ty,m,d); if(day&&day<today) day=mk(ty+1,m,d); } return day?true:false; };
+  cut(X(WP+'(\\d{1,2})[°º]? ('+M+')(?: (\\d{4}))?'),m=>full(m[1],MI.indexOf(m[2].slice(0,3).toLowerCase())+1,m[3]))
+  || cut(X(WP+'(\\d{1,2})[/\\-](\\d{1,2})(?:[/\\-](\\d{2,4}))?'),m=>full(m[1],m[2],m[3]))
+  || cut(X('dopodomani'),()=>{ day=addDays(today,2); })
+  || cut(X('domani'),()=>{ day=addDays(today,1); })
+  || cut(X('(?:oggi|stasera|stamattina)'),m=>{ day=today; })
+  || cut(X('(?:tra|fra) (\\d{1,3}|un|una|due|tre) (giorn[oi]|settiman[ae])'),m=>{
+       const n=({un:1,una:1,due:2,tre:3})[m[1].toLowerCase()]||+m[1]; day=addDays(today,/sett/i.test(m[2])?n*7:n); })
+  || cut(X('(?:'+W+' (?:il |giorno )?|il |giorno )(\\d{1,2})'),m=>{
+       for(let k=0;k<12&&!day;k++){ const o=new Date(ty,tm-1+k,1,12), c=mk(o.getFullYear(),o.getMonth()+1,+m[1]); if(c&&c>=today) day=c; }
+       return day?true:false; })
+  || cut(X('(?:questo |questa |prossimo |prossima )?('+W+')(?: prossim[oa])?'),m=>{
+       const w=['dom','lun','mar','mer','gio','ven','sab'].indexOf(m[1].slice(0,3).toLowerCase());
+       day=addDays(today,((w-dObj(today).getDay()+7)%7)||7); });
+  /* tipo */
+  const low=txt.toLowerCase();
+  const kind=/palestra|allenament|corsa|ripetute|calisthenics|calistenic|forza/.test(low)?'allenamento'
+    :/paziente|pazienti|riunione|lavoro|ufficio|caserma|collega|cliente|nutri/.test(low)?'lavoro':'personale';
+  let title=s.replace(/\s+/g,' ').trim().replace(/^[,;.\- ]+|[,;.\- ]+$/g,'')
+    .replace(/(?: (?:il|la|alle|ore|per|di|del|a|e))+$/i,'').trim();
+  if(title) title=title.charAt(0).toUpperCase()+title.slice(1);
+  return {day,time,kind,title};
+}
+
+/* ---------- nuovo / modifica ---------- */
+function openAppt(id){
+  const a=id?appts.find(x=>x.id===id):null;
+  if(a && a.source!=='risveglio'){ toast('Si modifica da '+a.source,getVar('--gold')); return; }
+  ap = a ? {id:a.id,phrase:'',title:a.title,day:a.day,time:hhmm(a.at_time),kind:a.kind,remind:a.remind,note:a.note||'',kindSet:true}
+         : {id:null,phrase:'',title:'',day:agDay||localDate(profile.timezone),time:'',kind:'personale',remind:'none',note:'',kindSet:false};
+  ap.baseDay=ap.day;
+  tab='appt'; render(); window.scrollTo(0,0);
+  if(!a){ const i=$('#apPhrase'); if(i) i.focus(); }
+}
+function apChips(field,map){
+  return Object.keys(map).map(k=>{ const on=ap[field]===k;
+    return `<button type="button" data-action="apset" data-f="${field}" data-v="${k}" aria-pressed="${on}" class="apchip${on?' on':''}">${esc(map[k].n||map[k])}</button>`; }).join('');
+}
+function apWarnHtml(){
+  if(!ap.day) return '';
+  const clash=shiftClash(ap.day,ap.time), same=ap.time?apOfDay(ap.day).find(x=>x.id!==ap.id&&hhmm(x.at_time)===ap.time):null;
+  let h='';
+  if(clash){
+    const days=freeDaysNear(ap.day,ap.time);
+    h+=`<div class="apwarn"><b>${clash}</b>${days.length?`<div style="font-size:15px;margin:6px 0 10px">Giorni liberi più vicini:</div>
+      <div class="grid2">${days.map(d=>`<button type="button" class="apalt" data-action="apday" data-day="${d}">${dayShort(d)}<br><span style="font-size:14px">${({smontante:'smontante',riposo:'riposo',salto:'salto turno',ferie:'ferie'})[dayKind(d)]||''}</span></button>`).join('')}</div>`:''}</div>`;
   }
+  if(same) h+=`<div class="apwarn"><b>Alle ${ap.time} hai già: ${esc(same.title)}</b></div>`;
+  if(ap.day<localDate(profile.timezone)) h+='<div class="apwarn"><b>Attenzione: il giorno è già passato</b></div>';
+  return h;
+}
+function viewAppt(){
+  return `<div class="row mb14"><div class="hi" style="font-size:24px">${ap.id?'Modifica':'Nuovo appuntamento'}</div>
+      <button data-action="apcancel" style="background:none;border:none;color:var(--dim);font-size:16px;padding:0 4px">Annulla</button></div>
+    ${ap.id?'':`<label class="aplab" for="apPhrase">Scrivilo come viene</label>
+    <input id="apPhrase" class="apin" style="border-color:var(--glow);font-size:19px!important" value="${esc(ap.phrase)}" placeholder="Dentista martedì alle 16" autocomplete="off" enterkeyhint="done">`}
+    <label class="aplab" for="apTitle">Titolo</label>
+    <input id="apTitle" class="apin" value="${esc(ap.title)}" maxlength="200" autocomplete="off">
+    <div class="grid2">
+      <div style="min-width:0"><label class="aplab" for="apDay">Giorno</label><input id="apDay" class="apin" type="date" value="${ap.day||''}"></div>
+      <div style="min-width:0"><label class="aplab" for="apTime">Ora</label><input id="apTime" class="apin" type="time" value="${ap.time}"></div>
+    </div>
+    <div id="apName" style="font-size:16px;color:var(--glow);margin:-4px 0 12px">${ap.day?dayName(ap.day)+' · '+DAY_TXT[dayKind(ap.day)]:''}</div>
+    <div id="apWarn" aria-live="polite">${apWarnHtml()}</div>
+    <div class="aplab">Tipo</div><div id="apKind" class="apchips">${apChips('kind',AP_KIND)}</div>
+    <div class="aplab">Avviso su Telegram</div><div id="apRem" class="apchips">${apChips('remind',AP_REM)}</div>
+    <div style="font-size:14px;color:var(--dim);margin:-6px 0 14px">Gli avvisi partiranno quando colleghiamo Telegram.</div>
+    <label class="aplab" for="apNote">Note</label>
+    <textarea id="apNote" class="apin" rows="2" style="height:auto;font-family:var(--disp)">${esc(ap.note)}</textarea>
+    <button class="btnfull" data-action="apsave" style="padding:16px;margin-top:6px;background:linear-gradient(90deg,var(--sys),var(--glow))">SALVA APPUNTAMENTO</button>
+    ${ap.id?'<button data-action="apdel" style="width:100%;margin-top:10px;padding:13px;font-size:15px;color:var(--red);border:1px solid rgba(255,84,104,.4);background:transparent">Elimina</button>':''}`;
+}
+/* aggiorna solo i pezzi che cambiano: la tastiera resta aperta */
+function apRefresh(skip){
+  const set=(id,v)=>{ const e=$(id); if(e&&id!==skip) e.value=v; };
+  set('#apTitle',ap.title); set('#apDay',ap.day||''); set('#apTime',ap.time);
+  $('#apName').textContent=ap.day?dayName(ap.day)+' · '+DAY_TXT[dayKind(ap.day)]:'';
+  $('#apWarn').innerHTML=apWarnHtml();
+  $('#apKind').innerHTML=apChips('kind',AP_KIND); $('#apRem').innerHTML=apChips('remind',AP_REM);
+}
+function apInput(e){
+  if(tab!=='appt'||!ap) return;
+  const id='#'+e.target.id;
+  if(id==='#apPhrase'){
+    ap.phrase=e.target.value;
+    const r=parseAppt(ap.phrase,localDate(profile.timezone));
+    ap.title=r.title; ap.day=r.day||ap.baseDay; ap.time=r.time||''; if(!ap.kindSet) ap.kind=r.kind;
+  }else if(id==='#apTitle') ap.title=e.target.value;
+  else if(id==='#apDay'){ ap.day=e.target.value; if(ap.day) ap.baseDay=ap.day; }
+  else if(id==='#apTime') ap.time=e.target.value;
+  else if(id==='#apNote'){ ap.note=e.target.value; return; }
+  else return;
+  apRefresh(id);
+}
+async function saveAppt(btn){
+  const title=(ap.title||'').trim();
+  if(!title){ toast('Scrivi il titolo',getVar('--red')); return; }
+  if(!ap.day){ toast('Scegli il giorno',getVar('--red')); return; }
+  btn.disabled=true;
+  const row={user_id:OWNER_ID,title:title.slice(0,200),kind:ap.kind,day:ap.day,at_time:ap.time||null,note:ap.note.trim()||null,remind:ap.remind};
+  const {error}= ap.id ? await sb.from('appointments').update(row).eq('id',ap.id) : await sb.from('appointments').insert(row);
+  if(error){ btn.disabled=false; toast('Non salvato, riprova',getVar('--red')); return; }
+  agDay=ap.day; ap=null; tab='cal'; calMonth={y:dObj(agDay).getFullYear(),m:dObj(agDay).getMonth()};
+  await loadAppts(); toast('Appuntamento salvato',getVar('--green')); render(); window.scrollTo(0,0);
+}
 
-  const leg=[['diurno','8–20'],['notte','20–8'],['salto','salto turno'],['ferie','ferie'],['richiamo','richiamo']]
-    .map(([k,t])=>`<span class="mono" style="font-size:11px;color:${SHIFT_COLOR[k]};display:inline-flex;align-items:center;gap:4px">
-      <i style="width:8px;height:8px;background:${SHIFT_COLOR[k]};display:inline-block"></i>${t}</span>`).join('');
-
-  return `<div class="row mb14">
-      <div><div class="lbl dim">Turnario · Sezione B${MY_SECTION}</div><div class="hi">${MESI[m]} ${y}</div></div>
-      <div style="display:flex;gap:6px">
-        <button class="mono" data-action="mprev" style="padding:6px 10px;color:var(--sys);border:1px solid var(--line);background:transparent">‹</button>
-        <button class="mono" data-action="mnext" style="padding:6px 10px;color:var(--sys);border:1px solid var(--line);background:transparent">›</button>
-      </div></div>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:4px">
-      ${['L','M','M','G','V','S','D'].map(g=>`<div class="mono" style="text-align:center;font-size:11px;color:var(--dim)">${g}</div>`).join('')}</div>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">${cells}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">${leg}</div>
-    <div class="panel mt8" style="--pg:var(--violet);margin-top:14px;text-align:center">
-      <div class="mono" style="font-size:11px;letter-spacing:1px;color:var(--violet)">FERIE ${new Date().getFullYear()}</div>
-      <div style="font-family:var(--num);font-size:22px;color:var(--glow);margin-top:4px">${ferieCount} / 27</div>
-      <div class="mono" style="font-size:11px;color:var(--dim);margin-top:4px">${27-ferieCount} giorni disponibili</div></div>
-    <div class="mono" style="font-size:11px;color:var(--dim);margin-top:10px;text-align:center">tocca un giorno per ferie o richiamo</div>`;
+/* ---------- viste ---------- */
+function apCard(a){
+  const k=AP_KIND[a.kind]||AP_KIND.personale;
+  const sub=[k.n+(a.source!=='risveglio'?', da '+a.source:''), a.remind!=='none'?'avviso '+AP_REM[a.remind].toLowerCase():''].filter(Boolean).join(', ');
+  const card=`<div data-action="apopen" data-id="${a.id}" style="padding:11px 14px;min-height:44px;cursor:pointer;background:color-mix(in srgb,${k.c} 13%,#070C18);border:1px solid color-mix(in srgb,${k.c} 45%,transparent)">
+      <div style="font-size:18px;font-weight:700;line-height:1.2;overflow-wrap:anywhere">${esc(a.title)}</div>
+      <div style="font-size:14px;font-weight:600;color:${k.c}">${esc(sub)}</div>
+      ${a.note?`<div style="font-size:14px;color:var(--dim);margin-top:3px;white-space:pre-line;overflow-wrap:anywhere">${esc(a.note)}</div>`:''}</div>`;
+  return `<div style="display:grid;grid-template-columns:50px minmax(0,1fr);gap:10px;margin-bottom:10px">
+    <span class="mono" style="padding-top:13px;font-size:15px">${hhmm(a.at_time)||'—'}</span>
+    ${a.source==='risveglio'?swipeRow('appt',a.id,card):card}</div>`;
+}
+function dayListHtml(ds){
+  const list=apOfDay(ds), tr=(events[ds]||[]).length;
+  return (tr?'<div style="font-size:16px;color:var(--glow);margin-bottom:10px">💪 Allenamento segnato</div>':'')
+    +(list.map(apCard).join('')||'<div style="font-size:16px;color:var(--dim);padding:6px 0 10px">Nessun appuntamento.</div>');
+}
+function viewCalendar(){
+  if(!cLoaded){ loadCal(); return `<div class="lbl dim">Pianificazione</div><div class="hi mb14">Agenda</div>
+    <div class="mono" style="font-size:12px;color:var(--dim)">caricamento…</div>`; }
+  const today=localDate(profile.timezone);
+  if(!agDay) agDay=today;
+  if(!calMonth) calMonth={y:dObj(agDay).getFullYear(),m:dObj(agDay).getMonth()};
+  const month=agView==='month', {y,m}=calMonth, dd=dObj(agDay);
+  const arrows=(a,b)=>`<button data-action="${a}" aria-label="Indietro" class="agarr">‹</button><button data-action="${b}" aria-label="Avanti" class="agarr">›</button>`;
+  const head=`<div class="row mb14"><div><div class="lbl dim">Agenda · Sezione B${MY_SECTION}</div>
+      <div class="hi" style="margin-top:3px">${month?MESI[m]+' '+y:MESI[dd.getMonth()]+' '+dd.getFullYear()}</div></div>
+      <div class="agsw"><button data-action="agview" data-v="day" aria-pressed="${!month}" class="${month?'':'on'}">Giorno</button><button data-action="agview" data-v="month" aria-pressed="${month}" class="${month?'on':''}">Mese</button></div></div>
+    <div class="row" style="margin-bottom:10px"><button data-action="agtoday" class="agarr" style="width:auto;padding:0 16px;font-size:15px">Oggi</button>
+      <div style="display:flex;gap:8px">${month?arrows('mprev','mnext'):arrows('wprev','wnext')}</div></div>`;
+  let grid='';
+  if(!month){
+    const mon=addDays(agDay,-((dd.getDay()+6)%7));
+    for(let i=0;i<7;i++){
+      const ds=addDays(mon,i), k=dayKind(ds), on=ds===agDay, n=apOfDay(ds).length;
+      grid+=`<button data-action="agpick" data-day="${ds}" aria-label="${dayName(ds)}, ${DAY_TXT[k]}, ${n} appuntamenti" class="agday${on?' on':''}" style="${ds===today&&!on?'border-color:var(--glow)':''}">
+        <span style="font-size:13px;opacity:.85">${GIORNI[dObj(ds).getDay()].slice(0,3)}</span><b>${dObj(ds).getDate()}</b>
+        <span style="font-size:12px;font-weight:700;color:${on?'inherit':dayCol(k)}">${DAY_SHORT[k]}</span>
+        <i style="background:${n?(on?'#05070F':'var(--glow)'):'transparent'}"></i></button>`;
+    }
+    grid=`<div class="agweek">${grid}</div>`;
+  }else{
+    const start=(new Date(y,m,1).getDay()+6)%7, nd=new Date(y,m+1,0).getDate();
+    for(let i=0;i<start;i++) grid+='<span></span>';
+    for(let d=1;d<=nd;d++){
+      const ds=iso(new Date(y,m,d)), k=dayKind(ds), c=SHIFT_COLOR[k]||'transparent', on=ds===agDay, list=apOfDay(ds);
+      const dots=[...new Set(list.map(a=>a.kind).concat((events[ds]||[]).length?['allenamento']:[]))];
+      grid+=`<button data-action="agpick" data-day="${ds}" aria-label="${d} ${MESI[m]}, ${DAY_TXT[k]}, ${list.length} appuntamenti" class="agcell"
+        style="background:${c==='transparent'?'rgba(255,255,255,.02)':`color-mix(in srgb,${c} 27%,transparent)`};${on?'outline:2px solid var(--glow);outline-offset:-2px;':''}${ds===today?'color:var(--glow);':''}">
+        <b>${d}</b><span>${dots.map(x=>`<i style="background:${AP_KIND[x].c}"></i>`).join('')}</span></button>`;
+    }
+    const lg=(c,t,r)=>`<span><i style="background:${c};${r?'border-radius:50%':''}"></i>${t}</span>`;
+    grid=`<div class="agmonth">${['Lun','Mar','Mer','Gio','Ven','Sab','Dom'].map(g=>`<em>${g}</em>`).join('')}${grid}</div>
+      <div class="agleg">${lg('#C99B4A','8–20')}${lg('#5B9BFF','20–8')}${lg('#2FB877','Salto')}${lg('#B57BFF','Ferie')}${lg('#FF9F43','Richiamo')}${Object.values(AP_KIND).map(k=>lg(k.c,k.n,1)).join('')}</div>`;
+  }
+  const k=dayKind(agDay);
+  let next='';
+  if(!month){
+    const now=new Intl.DateTimeFormat('it-IT',{timeZone:profile.timezone||'Europe/Rome',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
+    const up=appts.filter(a=>!isPending('appt',a.id)&&a.day!==agDay&&(a.day>today||(a.day===today&&(!a.at_time||hhmm(a.at_time)>=now))))
+      .sort((a,b)=>(a.day+(a.at_time||'')).localeCompare(b.day+(b.at_time||''))).slice(0,3);
+    if(up.length) next=`<div style="font-size:16px;font-weight:700;color:var(--dim);margin:14px 0 2px">Prossimi</div>`
+      +up.map(a=>`<button data-action="agpick" data-day="${a.day}" class="row" style="width:100%;gap:12px;background:none;border:none;border-bottom:1px solid var(--line);color:var(--text);padding:0;font-size:16px;font-weight:600;text-align:left">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.title)}</span><span style="color:var(--dim);flex:0 0 auto">${dayShort(a.day)}${a.at_time?', '+hhmm(a.at_time):''}</span></button>`).join('');
+  }
+  const yr=y;
+  const fer=Object.entries(overrides).filter(([d,v])=>v==='ferie'&&d.startsWith(String(yr))).length;
+  return head+grid
+    +(apptsOk?'':'<div class="apwarn"><b>Appuntamenti non caricati: controlla la connessione e riapri l\'app</b></div>')
+    +`<div class="row" style="margin:16px 0 10px;gap:10px"><div><div style="font-size:20px;font-weight:700">${dayName(agDay)}</div>
+        <div style="font-size:15px;font-weight:600;color:${dayCol(k)}">${DAY_TXT[k]}</div></div>
+      <button data-action="day" data-day="${agDay}" class="agarr" style="width:auto;padding:0 14px;font-size:14px">Opzioni giorno</button></div>`
+    +dayListHtml(agDay)+next
+    +(month?`<div style="font-size:16px;color:var(--violet);margin-top:16px">Ferie ${yr}: ${fer} su 27, ne restano ${27-fer}</div>`:'')
+    +`<div style="height:76px"></div><button data-action="apnew" class="agnew"><span>Scrivi un appuntamento</span><b aria-hidden="true">+</b></button>`;
 }
 
 /* ---- LIBRERIA (collegata al database) ---- */
@@ -1945,6 +2180,7 @@ function nomeDi(kind,id){
   if(kind==='ex')   { const e=exercises.find(x=>x.id===id); return e?e.name:'Esercizio'; }
   if(kind==='plan') { const p=plans.find(x=>x.id===id);     return p?p.name:'Scheda'; }
   if(kind==='book') { const b=books.find(x=>x.id===id);     return b?b.title:'Libro'; }
+  if(kind==='appt') { const a=appts.find(x=>x.id===id);     return a?a.title:'Appuntamento'; }
   return 'Elemento';
 }
 function swipeDelete(kind,id){
@@ -1983,6 +2219,10 @@ async function flushDelete(){
       await sb.from('workout_plans').delete().eq('id',p.id);
       if(curPlan===p.id){ curPlan=null; openEx=null; wView='list'; }
       await loadWorkout();
+    }else if(p.kind==='appt'){
+      const {error}=await sb.from('appointments').delete().eq('id',p.id);
+      if(error) throw error;
+      appts=appts.filter(a=>a.id!==p.id);
     }else if(p.kind==='book'){
       await sb.from('books').delete().eq('id',p.id);
       await loadBooks();
@@ -2094,6 +2334,19 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='wup') moveExercise(el.dataset.id,-1);
   else if(a==='wdown') moveExercise(el.dataset.id,1);
   else if(a==='day') dayMenu(el.dataset.day);
+  else if(a==='agview'){ agView=el.dataset.v; if(agDay) calMonth={y:dObj(agDay).getFullYear(),m:dObj(agDay).getMonth()}; render(); }
+  else if(a==='agtoday'){ agDay=localDate(profile.timezone); calMonth={y:dObj(agDay).getFullYear(),m:dObj(agDay).getMonth()}; render(); }
+  else if(a==='agpick'){ agDay=el.dataset.day; render(); }
+  else if(a==='wprev'){ agDay=addDays(agDay,-7); render(); }
+  else if(a==='wnext'){ agDay=addDays(agDay,7); render(); }
+  else if(a==='goagenda'){ agDay=localDate(profile.timezone); agView='day'; tab='cal'; render(); window.scrollTo(0,0); }
+  else if(a==='apnew') openAppt(null);
+  else if(a==='apopen') openAppt(el.dataset.id);
+  else if(a==='apcancel'){ ap=null; tab='cal'; render(); }
+  else if(a==='apset'){ ap[el.dataset.f]=el.dataset.v; if(el.dataset.f==='kind') ap.kindSet=true; apRefresh(); }
+  else if(a==='apday'){ ap.day=ap.baseDay=el.dataset.day; apRefresh(); }
+  else if(a==='apsave') saveAppt(el);
+  else if(a==='apdel'){ const id=ap.id; ap=null; tab='cal'; swipeDelete('appt',id); }
   else if(a==='mprev'){ calMonth.m--; if(calMonth.m<0){calMonth.m=11;calMonth.y--;} render(); }
   else if(a==='mnext'){ calMonth.m++; if(calMonth.m>11){calMonth.m=0;calMonth.y++;} render(); }
   else if(a==='addbook') bookForm();
@@ -2129,6 +2382,7 @@ document.getElementById('screen').addEventListener('input',e=>{
   const el=e.target.closest('input[data-set]');
   if(el) draft[el.dataset.set]=el.value;
 });
+document.getElementById('screen').addEventListener('input',apInput);
 document.getElementById('photoInput').addEventListener('change',e=>{
   const f=e.target.files&&e.target.files[0];
   if(f) uploadPhoto(f, uploadLevel);

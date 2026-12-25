@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.1**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.2**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -319,9 +319,16 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - **Nuove tabelle, sostituisce la regola 11**: RLS **attiva**, `grant all ... to authenticated` e una policy `solo_fabrizio` uguale a quella delle altre tabelle. Non disattivare mai RLS.
 - Password dimenticata: si cambia dal pannello Supabase, Authentication → Users.
 
+### Agenda (v3.2)
+- La scheda Calendario è diventata **Agenda**: vista Giorno (settimana con turni), vista Mese, "Scrivi un appuntamento". Ferie, richiami e allenamento segnato sono in "Opzioni giorno".
+- Tabella `appointments`: `day` + `at_time` locali, `kind` lavoro/personale/allenamento, `remind` none/1h/1d (avvisi ancora da collegare a Telegram), `source` + `external_id` per le visite di NutriGest o altri programmi (sola lettura nell'app).
+- Gli appuntamenti di tipo Allenamento sono un programma: **non** contano per FORZA né per la barra settimanale. Contano solo `calendar_events` e `workout_logs`.
+- `parseAppt` capisce la frase libera; `shiftClash` avvisa se si è di turno e `freeDaysNear` propone i giorni liberi vicini.
+- In Home, sotto il turno di oggi, compaiono gli appuntamenti del giorno.
+
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
-2. Agenda appuntamenti: stile approvato da Fabrizio (Giorno, Mese, Nuovo appuntamento con frase libera e avviso se è di turno).
+2. ~~Agenda appuntamenti~~ ✅ (v3.2)
 3. Programma mensile: 2 forza (alta, bassa), 1 corsa (fondo e ripetute a settimane alterne), 1 skill calisthenics, nei giorni senza turno.
 4. Telegram: promemoria mensile per la programmazione e avvisi degli appuntamenti.
 5. Visite di NutriGest nell'agenda.
