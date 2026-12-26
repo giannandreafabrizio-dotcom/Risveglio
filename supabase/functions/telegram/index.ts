@@ -3,7 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Appt, dueAppts, isoDay, monthly, romeNow } from "./logic.ts";
 import { type DayData, evening, eveningTime, monday, morning, morningTime, questReminder, questTime, week, weekTime, type WeekData } from "./riepiloghi.ts";
-import { syncMsg, syncRange, syncTime } from "./sincro.ts";
+import { syncMsg, syncRange, syncTime, type Visita } from "./sincro.ts";
 
 const OWNER = "00000000-0000-0000-0000-000000000001";
 const FABRIZIO = "ce9c6570-d185-4ffe-8865-2401778f5c24";
@@ -44,8 +44,8 @@ Deno.serve(async (req) => {
   const now = romeNow(new Date()), d = new Date(now), today = isoDay(now);
   const n1 = isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)), n2 = isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, 1));
   const [ap, pl, ov] = await Promise.all([
-    db.from("appointments").select("id,title,kind,day,at_time,note,remind").eq("user_id", OWNER).neq("remind", "none").gte("day", today).lte("day", isoDay(now + 86400000)),
-    db.from("appointments").select("id", { count: "exact", head: true }).eq("user_id", OWNER).eq("kind", "allenamento").gte("day", n1).lt("day", n2),
+    db.from("appointments").select("id,title,kind,day,at_time,note,remind").eq("user_id", OWNER).eq("status", "previsto").neq("remind", "none").gte("day", today).lte("day", isoDay(now + 86400000)),
+    db.from("appointments").select("id", { count: "exact", head: true }).eq("user_id", OWNER).eq("kind", "allenamento").eq("status", "previsto").gte("day", n1).lt("day", n2),
     db.from("shift_overrides").select("day,kind").eq("user_id", OWNER).gte("day", n1).lt("day", n2),
   ]);
   if (ap.error || pl.error || ov.error) return json({ ok: false, reason: "db" }, 500);
@@ -71,8 +71,8 @@ Deno.serve(async (req) => {
   }
   if (syncTime(now)) {
     const [from, to] = syncRange(now);
-    const { data, error } = await db.from("appointments").select("title").eq("user_id", OWNER).eq("kind", "lavoro").gte("day", from).lt("day", to);
-    if (error) failed++; else msgs.push(syncMsg(now, (data ?? []).map((a) => a.title)));
+    const { data, error } = await db.from("appointments").select("title,day,status").eq("user_id", OWNER).eq("kind", "lavoro").gte("day", from).lt("day", to).order("day").order("at_time");
+    if (error) failed++; else msgs.push(syncMsg(now, (data ?? []) as Visita[]));
   }
   for (const m of msgs) {
     // prima si prenota la chiave, cosi' lo stesso avviso non parte due volte

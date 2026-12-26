@@ -293,7 +293,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "4.0";
+const APP_VERSION = "4.1";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -1978,7 +1978,8 @@ const addDays= (ds,n) => { const d=dObj(ds); d.setDate(d.getDate()+n); return is
 const dayName= ds => GIORNI[dObj(ds).getDay()]+' '+dObj(ds).getDate();
 const dayShort=ds => GIORNI[dObj(ds).getDay()].slice(0,3)+' '+dObj(ds).getDate()+' '+MESI_ABBR[dObj(ds).getMonth()].toLowerCase();
 const hhmm   = t => t ? String(t).slice(0,5) : '';
-const apOfDay= ds => appts.filter(a=>a.day===ds && !isPending('appt',a.id))
+const isOff  = a => a.status==='annullato';      // v4.1: annullato = resta barrato in agenda, non conta piu'
+const apOfDay= (ds,tutti) => appts.filter(a=>a.day===ds && (tutti||!isOff(a)) && !isPending('appt',a.id))
                           .sort((a,b)=>(a.at_time||'').localeCompare(b.at_time||''));
 
 async function loadAppts(){
@@ -2104,9 +2105,9 @@ function parseAppt(txt,today){
 function openAppt(id){
   const a=id?appts.find(x=>x.id===id):null;
   if(a && a.source!=='risveglio'){ toast('Si modifica da '+a.source,getVar('--gold')); return; }
-  ap = a ? {id:a.id,phrase:'',title:a.title,day:a.day,time:hhmm(a.at_time),kind:a.kind,remind:a.remind,note:a.note||'',kindSet:true,remSet:true,dur:String(durOf(a)),durSet:a.minutes!=null}
+  ap = a ? {id:a.id,phrase:'',title:a.title,day:a.day,time:hhmm(a.at_time),kind:a.kind,remind:a.remind,note:a.note||'',kindSet:true,remSet:true,dur:String(durOf(a)),durSet:a.minutes!=null,off:isOff(a)}
          : {id:null,phrase:'',title:'',day:agDay||localDate(profile.timezone),time:'',kind:'personale',remind:'none',note:'',kindSet:false,remSet:false,dur:'0',durSet:false};
-  ap.baseDay=ap.day;
+  ap.baseDay=ap.wasDay=ap.day;
   tab='appt'; render(); window.scrollTo(0,0);
   if(!a){ const i=$('#apPhrase'); if(i) i.focus(); }
 }
@@ -2135,7 +2136,7 @@ function apWarnHtml(){
 }
 function viewAppt(){
   return `<div class="row mb14"><div class="hi" style="font-size:24px">${ap.id?'Modifica':'Nuovo appuntamento'}</div>
-      <button data-action="apcancel" style="background:none;border:none;color:var(--dim);font-size:16px;padding:0 4px">Annulla</button></div>
+      <button data-action="apcancel" style="background:none;border:none;color:var(--dim);font-size:16px;padding:0 4px">Indietro</button></div>
     ${ap.id?'':`<label class="aplab" for="apPhrase">Scrivilo come viene</label>
     <input id="apPhrase" class="apin" style="border-color:var(--glow);font-size:19px!important" value="${esc(ap.phrase)}" placeholder="Dentista martedì alle 16" autocomplete="off" enterkeyhint="done">`}
     <label class="aplab" for="apTitle">Titolo</label>
@@ -2153,6 +2154,9 @@ function viewAppt(){
     <label class="aplab" for="apNote">Note</label>
     <textarea id="apNote" class="apin" rows="2" style="height:auto;font-family:var(--disp)">${esc(ap.note)}</textarea>
     <button class="btnfull" data-action="apsave" style="padding:16px;margin-top:6px;background:linear-gradient(90deg,var(--sys),var(--glow))">SALVA APPUNTAMENTO</button>
+    ${ap.id?`<div id="apRim"></div><div class="grid2" style="margin-top:10px">
+      <button data-action="aprim" style="padding:13px;font-size:16px;font-weight:600;color:var(--gold);border:1px solid var(--gold);background:transparent">Rimanda</button>
+      <button data-action="apoff" style="padding:13px;font-size:16px;font-weight:600;color:var(--text);border:1px solid var(--line);background:transparent">${ap.off?'Ripristina':'Segna annullato'}</button></div>`:''}
     ${ap.id?'<button data-action="apdel" style="width:100%;margin-top:10px;padding:13px;font-size:15px;color:var(--red);border:1px solid rgba(255,84,104,.4);background:transparent">Elimina</button>':''}`;
 }
 /* aggiorna solo i pezzi che cambiano: la tastiera resta aperta */
@@ -2179,12 +2183,29 @@ function apInput(e){
   else return;
   apRefresh(id);
 }
+/* v4.1: rimandato = stessa riga, giorno nuovo. Annullato = resta barrato, senza avvisi ne' conteggi */
+function apPostpone(){
+  const today=localDate(profile.timezone), da=ap.day>today?ap.day:today, dur=+ap.dur||0, out=[];
+  for(let i=1;i<40&&out.length<4;i++){ const d=addDays(da,i);
+    if(!['diurno','richiamo'].includes(dayKind(d)) && !shiftClash(d,ap.time,ap.kind,dur) && !overlapOf(d,ap.time,dur,ap.id)) out.push(d); }
+  $('#apRim').innerHTML=`<div class="apwarn" style="margin-top:10px"><b>Rimanda a</b><div class="grid2" style="margin-top:10px">${out.map(d=>`<button type="button" class="apalt" data-action="apmove" data-day="${d}">${dayShort(d)}</button>`).join('')}</div>
+    <div style="font-size:15px;margin-top:10px">Per un altro giorno o un'altra ora cambiali qui sopra e salva.</div></div>`;
+  $('#apRim').scrollIntoView({block:'center'});
+}
+async function apPatch(patch,msg){
+  const id=ap.id, day=patch.day||ap.day;
+  const {error}=await sb.from('appointments').update(patch).eq('id',id);
+  if(error){ toast('Non salvato, riprova',getVar('--red')); return; }
+  agDay=day; ap=null; tab='cal'; calMonth={y:dObj(day).getFullYear(),m:dObj(day).getMonth()};
+  await loadAppts(); toast(msg,getVar('--green')); render(); window.scrollTo(0,0);
+}
 async function saveAppt(btn){
   const title=(ap.title||'').trim();
   if(!title){ toast('Scrivi il titolo',getVar('--red')); return; }
   if(!ap.day){ toast('Scegli il giorno',getVar('--red')); return; }
   btn.disabled=true;
   const row={user_id:OWNER_ID,title:title.slice(0,200),kind:ap.kind,day:ap.day,at_time:ap.time||null,note:ap.note.trim()||null,remind:ap.remind,minutes:+ap.dur||0};
+  if(ap.off&&ap.day!==ap.wasDay) row.status='previsto';          // un annullato spostato torna valido
   const {error}= ap.id ? await sb.from('appointments').update(row).eq('id',ap.id) : await sb.from('appointments').insert(row);
   if(error){ btn.disabled=false; toast('Non salvato, riprova',getVar('--red')); return; }
   agDay=ap.day; ap=null; tab='cal'; calMonth={y:dObj(agDay).getFullYear(),m:dObj(agDay).getMonth()};
@@ -2194,17 +2215,17 @@ async function saveAppt(btn){
 /* ---------- viste ---------- */
 function apCard(a){
   const k=AP_KIND[a.kind]||AP_KIND.personale;
-  const sub=[k.n+(a.source!=='risveglio'?', da '+a.source:''), a.at_time&&durOf(a)?'fino alle '+toHM(toMin(hhmm(a.at_time))+durOf(a)):'', a.remind!=='none'?'avviso '+AP_REM[a.remind].toLowerCase():''].filter(Boolean).join(', ');
+  const off=isOff(a), sub=off?'Annullato':[k.n+(a.source!=='risveglio'?', da '+a.source:''), a.at_time&&durOf(a)?'fino alle '+toHM(toMin(hhmm(a.at_time))+durOf(a)):'', a.remind!=='none'?'avviso '+AP_REM[a.remind].toLowerCase():''].filter(Boolean).join(', ');
   const card=`<div data-action="apopen" data-id="${a.id}" style="padding:11px 14px;min-height:44px;cursor:pointer;background:color-mix(in srgb,${k.c} 13%,#070C18);border:1px solid color-mix(in srgb,${k.c} 45%,transparent)">
-      <div style="font-size:18px;font-weight:700;line-height:1.2;overflow-wrap:anywhere">${esc(a.title)}</div>
-      <div style="font-size:14px;font-weight:600;color:${k.c}">${esc(sub)}</div>
+      <div style="font-size:18px;font-weight:700;line-height:1.2;overflow-wrap:anywhere${off?';text-decoration:line-through;color:var(--dim)':''}">${esc(a.title)}</div>
+      <div style="font-size:14px;font-weight:600;color:${off?'var(--dim)':k.c}">${esc(sub)}</div>
       ${a.note?`<div style="font-size:14px;color:var(--dim);margin-top:3px;white-space:pre-line;overflow-wrap:anywhere">${esc(a.note)}</div>`:''}</div>`;
   return `<div style="display:grid;grid-template-columns:50px minmax(0,1fr);gap:10px;margin-bottom:10px">
     <span class="mono" style="padding-top:13px;font-size:15px">${hhmm(a.at_time)||'—'}</span>
     ${a.source==='risveglio'?swipeRow('appt',a.id,card):card}</div>`;
 }
 function dayListHtml(ds){
-  const list=apOfDay(ds), tr=(events[ds]||[]).length;
+  const list=apOfDay(ds,true), tr=(events[ds]||[]).length;
   return (tr?'<div style="font-size:16px;color:var(--glow);margin-bottom:10px">💪 Allenamento segnato</div>':'')
     +(list.map(apCard).join('')||'<div style="font-size:16px;color:var(--dim);padding:6px 0 10px">Nessun appuntamento.</div>');
 }
@@ -2250,7 +2271,7 @@ function viewCalendar(){
   let next='';
   if(!month){
     const now=new Intl.DateTimeFormat('it-IT',{timeZone:profile.timezone||'Europe/Rome',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
-    const up=appts.filter(a=>!isPending('appt',a.id)&&a.day!==agDay&&(a.day>today||(a.day===today&&(!a.at_time||hhmm(a.at_time)>=now))))
+    const up=appts.filter(a=>!isOff(a)&&!isPending('appt',a.id)&&a.day!==agDay&&(a.day>today||(a.day===today&&(!a.at_time||hhmm(a.at_time)>=now))))
       .sort((a,b)=>(a.day+(a.at_time||'')).localeCompare(b.day+(b.at_time||''))).slice(0,3);
     if(up.length) next=`<div style="font-size:16px;font-weight:700;color:var(--dim);margin:14px 0 2px">Prossimi</div>`
       +up.map(a=>`<button data-action="agpick" data-day="${a.day}" class="row" style="width:100%;gap:12px;background:none;border:none;border-bottom:1px solid var(--line);color:var(--text);padding:0;font-size:16px;font-weight:600;text-align:left">
@@ -2617,6 +2638,9 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='goagenda'){ agDay=localDate(profile.timezone); agView='day'; tab='cal'; render(); window.scrollTo(0,0); }
   else if(a==='apnew') openAppt(null);
   else if(a==='apopen') openAppt(el.dataset.id);
+  else if(a==='aprim') apPostpone();
+  else if(a==='apmove') apPatch({day:el.dataset.day,status:'previsto'},'RIMANDATO A '+dayShort(el.dataset.day).toUpperCase());
+  else if(a==='apoff') apPatch({status:ap.off?'previsto':'annullato'},ap.off?'RIPRISTINATO':'ANNULLATO');
   else if(a==='apcancel'){ ap=null; tab='cal'; render(); }
   else if(a==='apset'){ ap[el.dataset.f]=el.dataset.v; if(el.dataset.f==='kind') ap.kindSet=true; if(el.dataset.f==='remind') ap.remSet=true; if(el.dataset.f==='dur') ap.durSet=true; apRefresh(); }
   else if(a==='aptime'){ ap.time=el.dataset.t; apRefresh(); }

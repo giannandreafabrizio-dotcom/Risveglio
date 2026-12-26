@@ -388,6 +388,13 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Promemoria Telegram (`sincro.ts`): il primo del mese alle 10, la prima volta il 2 gennaio 2027. Conta controlli e prime visite del mese finito e il totale previsto. Si sincronizzano NutriGest e Patrimonio, in chat con Claude.
 - Gli eventi passati non interessano. Prima di scrivere in NutriGest: elenco mostrato a Fabrizio e suo si'.
 
+### Annullati, rimandati e messaggio mensile (v4.1)
+- `appointments.status`: `previsto` o `annullato`. L'annullato resta barrato in agenda, senza avvisi, widget e conteggi. Rimandato = stessa riga con il giorno nuovo. Elimina = cancella la riga.
+- Chi legge gli appuntamenti deve filtrare `status='previsto'` (l'app con `apOfDay`).
+- Il messaggio mensile elenca nome, cognome e giorno di controlli e prime visite, e a parte le annullate.
+- Fabrizio registra ogni giorno le entrate in Patrimonio appena paga o riceve un pagamento: Patrimonio e' la fonte degli incassi. Risveglio non ci scrive.
+- Widget: misura piu' grande con prossimi impegni e quest su due colonne.
+
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
 2. ~~Agenda appuntamenti~~ ✅ (v3.2)

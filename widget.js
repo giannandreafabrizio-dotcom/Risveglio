@@ -11,7 +11,7 @@ const GG = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerd
 const MM = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 
 const fm = FileManager.local(), file = fm.joinPath(fm.documentsDirectory(), "risveglio-widget.json");
-const fam = config.widgetFamily || "large";
+const fam = config.widgetFamily || (config.runsInWidget ? "extraLarge" : "large");
 
 async function leggi() {
   try {
@@ -88,20 +88,38 @@ function medio(w, d) {
   testo(s, "Livello " + d.level + " · " + d.week + " su 3 all.", 12, C.dim);
   const g = r.addStack(); g.layoutVertically(); g.size = new Size(198, 134); g.spacing = 5; agenda(d, g, 4, 14); g.addSpacer();
 }
+function sezione(w, titolo, list, max) {
+  const o = w.addStack(); o.layoutVertically(); o.spacing = 5; testo(o, titolo, 12, C.sys, "b");
+  if (list.length) elenco(o, list, max, 14); else testo(o, "Niente in agenda", 14, C.dim);
+}
 function grande(w, d) {
-  const h = w.addStack(); h.layoutHorizontally(); h.topAlignContent();
+  const alto = fam !== "large", W = Device.screenSize().width >= 428 ? 336 : 300; // alto = misura piu' grande, iOS 27
+  const h = w.addStack(); h.layoutHorizontally(); h.topAlignContent(); h.size = new Size(W, 0);
   const s = h.addStack(); s.layoutVertically(); testata(s, d, 21); h.addSpacer();
   const v = h.addStack(); v.layoutVertically();
   testo(v, "Livello " + d.level, 15, C.sys, "b"); testo(v, d.xp + " su " + d.need + " XP", 12, C.dim);
   w.addSpacer(12);
-  const l = restano(d), o = w.addStack(); o.layoutVertically(); o.spacing = 5;
-  testo(o, "Oggi", 12, C.sys, "b"); if (l.length) elenco(o, l, 4, 14); else testo(o, "Niente in agenda", 14, C.dim);
-  w.addSpacer(10);
-  const m = w.addStack(); m.layoutVertically(); m.spacing = 5;
-  testo(m, "Domani · " + turno(d.tomorrow.shift)[0], 12, C.sys, "b");
-  if (d.tomorrow.appts.length) elenco(m, d.tomorrow.appts, 3, 14); else testo(m, "Niente in agenda", 14, C.dim);
-  w.addSpacer(); quest(w, d, 320); w.addSpacer(5);
-  const q = d.quest.missing, t = testo(w, q.length ? "Mancano: " + q.join(", ") : "Tutte completate", 12, C.dim); t.lineLimit = 2; t.minimumScaleFactor = 1;
+  const l = restano(d), t = d.tomorrow.appts;
+  sezione(w, "Oggi", l, alto ? 5 : 4); w.addSpacer(10);
+  sezione(w, "Domani · " + turno(d.tomorrow.shift)[0], t, alto ? 4 : 3);
+  const posto = 10 - Math.max(1, Math.min(5, l.length)) - Math.max(1, Math.min(4, t.length));
+  if (alto && posto > 0 && d.next && d.next.length) { // prossimi giorni, solo se c'e' posto
+    w.addSpacer(10); const o = w.addStack(); o.layoutVertically(); o.spacing = 5; testo(o, "Prossimi", 12, C.sys, "b");
+    d.next.slice(0, Math.min(8, posto)).forEach((a) => {
+      const g = giorno(a.day);
+      riga(o, { ...a, title: GG[g.getDay()].slice(0, 3) + " " + g.getDate() + " " + MM[g.getMonth()] + "  " + (hm(a) ? hm(a) + "  " : "") + a.title, at_time: null }, 14);
+    });
+  }
+  w.addSpacer(); quest(w, d, W); w.addSpacer(6);
+  const q = d.quest.missing;
+  if (alto && q.length) { // quest da fare su due colonne, scritte per intero
+    const c = w.addStack(); c.layoutHorizontally(); c.topAlignContent(); c.spacing = 10;
+    const m = q.length > 10 ? [...q.slice(0, 9), "e altre " + (q.length - 9)] : q, meta = Math.ceil(m.length / 2);
+    [m.slice(0, meta), m.slice(meta)].forEach((x) => {
+      const k = c.addStack(); k.layoutVertically(); k.spacing = 3; k.size = new Size((W - 10) / 2, 0);
+      x.forEach((n) => { const z = k.addStack(); z.layoutHorizontally(); testo(z, "○ " + n, 13, C.dim); z.addSpacer(); });
+    });
+  } else { const z = testo(w, q.length ? "Mancano: " + q.join(", ") : "Tutte completate", 12, C.dim); z.lineLimit = 2; z.minimumScaleFactor = 0.8; }
   w.addSpacer(8);
   testo(w, "Allenamenti: " + d.week + " su 3" + (d.streak > 0 ? "   Serie: " + d.streak + (d.streak === 1 ? " giorno" : " giorni") : ""), 12, C.txt, "m");
 }
