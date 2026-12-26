@@ -559,3 +559,4 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - Statistiche su 195 Stati (`DG_CONT`: 193 ONU, Vaticano, Palestina), 6 continenti e superficie (`DG_AREA`, Antartide esclusa). Gli altri territori si accendono ma non contano.
 - Traguardi: colonna `target` in `dungeon_steps`. La tappa si può superare solo quando i paesi visitati arrivano al numero. Decisi: 20, 35 e Boss a 50 paesi.
 - Giorni minimi dei viaggi sognati in `DG_METE`, usati da "Trova i giorni per un viaggio".
+- Gesti del globo come in Mappe di Apple (v4.6): il punto resta sotto il dito, inerzia, pizzico sul punto toccato, rotazione con due dita e bussola, doppio tocco, tocco con due dita, tocca-tocca-trascina; sul Mac trackpad.
