@@ -370,6 +370,13 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Giorno della notte: ultima visita finita entro le 18:00. Mattina dopo la notte: visite dalle 10:00.
 - Se due appuntamenti si accavallano, avviso e bottone "Sposta alle ...".
 
+### Allenamento di mattina e calendario NutriGest (v3.9)
+- Fabrizio preferisce allenarsi di mattina: se mette un impegno prima delle 13 in un giorno con un allenamento senza orario, l'agenda avvisa.
+- Su Telegram i pazienti restano con nome e cognome (scelta di Fabrizio).
+- NutriGest, controllato in sola lettura il 26 dicembre 2026: tabella `eventi`, un `data` jsonb con `data`, `ora`, `tipo` (visita, controllo), `pazNome`. Nessun evento futuro e quasi tutti senza ora: le visite nascono dalla scheda paziente a cose fatte.
+- Collegamento da fare solo dopo che Fabrizio sceglie dove segnare le visite future. Mai scrivere in NutriGest senza il suo si': l'app riscrive tutti gli eventi a ogni salvataggio.
+- NutriGest 2.0 e' all'inizio e non ha ancora il calendario.
+
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
 2. ~~Agenda appuntamenti~~ ✅ (v3.2)
