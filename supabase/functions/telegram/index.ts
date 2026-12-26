@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Appt, dueAppts, isoDay, monthly, romeNow } from "./logic.ts";
 import { type DayData, evening, eveningTime, monday, morning, morningTime, questReminder, questTime, week, weekTime, type WeekData } from "./riepiloghi.ts";
+import { syncMsg, syncRange, syncTime } from "./sincro.ts";
 
 const OWNER = "00000000-0000-0000-0000-000000000001";
 const FABRIZIO = "ce9c6570-d185-4ffe-8865-2401778f5c24";
@@ -67,6 +68,11 @@ Deno.serve(async (req) => {
   if (weekTime(now)) {
     const { data, error } = await db.rpc("telegram_week", { mon: monday(now) });
     if (error || !data) failed++; else msgs.push(week(now, data as WeekData));
+  }
+  if (syncTime(now)) {
+    const [from, to] = syncRange(now);
+    const { data, error } = await db.from("appointments").select("title").eq("user_id", OWNER).eq("kind", "lavoro").gte("day", from).lt("day", to);
+    if (error) failed++; else msgs.push(syncMsg(now, (data ?? []).map((a) => a.title)));
   }
   for (const m of msgs) {
     // prima si prenota la chiave, cosi' lo stesso avviso non parte due volte

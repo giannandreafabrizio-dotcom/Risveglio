@@ -385,6 +385,7 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 ### Agenda e NutriGest (deciso da Fabrizio il 26 dicembre 2026)
 - Agenda principale: Risveglio. NutriGest resta separato, niente collegamento automatico.
 - Ogni tanto si riportano gli appuntamenti in NutriGest, soprattutto per la parte economica: controllo 30 euro, prima visita 70 euro.
+- Promemoria Telegram (`sincro.ts`): il primo del mese alle 10, la prima volta il 2 gennaio 2027. Conta controlli e prime visite del mese finito e il totale previsto. Si sincronizzano NutriGest e Patrimonio, in chat con Claude.
 - Gli eventi passati non interessano. Prima di scrivere in NutriGest: elenco mostrato a Fabrizio e suo si'.
 
 ### Prossimi lavori, in ordine
