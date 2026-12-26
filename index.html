@@ -293,7 +293,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "3.7";
+const APP_VERSION = "3.8";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -1999,24 +1999,55 @@ const DAY_TXT={diurno:'Turno 8–20',notte:'Notte 20–8, libero fino alle 18:30
 const DAY_SHORT={diurno:'8–20',notte:'20–8',smontante:'Smont.',riposo:'Riposo',salto:'Salto',ferie:'Ferie',richiamo:'8–20'};
 const dayCol = k => (SHIFT_COLOR[k]&&SHIFT_COLOR[k]!=='transparent') ? SHIFT_COLOR[k] : 'var(--dim)';
 
+/* v3.8: durata. Controllo 30 minuti, prima visita un'ora (visite a Matera, a 10 minuti da casa) */
+const AP_DUR={'0':'Non serve','30':'30 minuti','60':"1 ora"};
+const FINE_VISITE_NOTTE='18:00', INIZIO_DOPO_NOTTE='10:00';      // scelte di Fabrizio
+const toMin = t => +t.slice(0,2)*60 + +t.slice(3,5);
+const toHM  = m => String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const autoDur = (title,kind) => kind!=='lavoro' ? 0 : /prima visita/i.test(title) ? 60 : /controll[oi]|visita/i.test(title) ? 30 : 0;
+const durOf = a => a.minutes==null ? autoDur(a.title||'',a.kind) : +a.minutes;
+function kindOf(txt){
+  const low=txt.toLowerCase();
+  if(/palestra|allenament|corsa|ripetute|calisthenics|calistenic|forza/.test(low)) return 'allenamento';
+  if(/paziente|pazienti|riunione|lavoro|ufficio|caserma|collega|cliente|nutri/.test(low)) return 'lavoro';
+  /* "controllo" e "prima visita" sono da nutrizionista, salvo quando parlano di medici, auto o casa */
+  if(/prima visita|(^|[^a-zà-ù])controllo(?![a-zà-ù])/.test(low) && !/dentist|medic|dottor|oculist|cardiolog|dermatolog|ortoped|urolog|ospedal|analisi|sangue|auto|macchina|moto|caldaia|gomme|tagliando/.test(low)) return 'lavoro';
+  return 'personale';
+}
+/* appuntamento che si accavalla con quello in modifica, e prima ora libera dopo */
+function overlapOf(ds,t,dur,id){
+  if(!t) return null; const s=toMin(t), e=s+dur;
+  return apOfDay(ds).filter(x=>x.id!==id&&x.at_time).find(x=>{ const a=toMin(hhmm(x.at_time)), b=a+durOf(x); return a===s || (s<b && a<e); })||null;
+}
+function nextFree(ds,t,dur,tipo,id){
+  let c=t;
+  for(let i=0;i<30;i++){ const o=overlapOf(ds,c,dur,id); if(!o) return (c!==t && !shiftClash(ds,c,tipo,dur)) ? c : null;
+    const n=Math.max(toMin(hhmm(o.at_time))+(durOf(o)||30),toMin(c)+5); if(n+dur>1320) return null; c=toHM(n); }
+  return null;
+}
+
 /* v3.7: un'ora e mezza di viaggio per andare e per tornare dalla caserma */
 const VIA_GIORNO='06:30', CASA_GIORNO='21:30', VIA_NOTTE='18:30', CASA_NOTTE='09:30';
 /* messaggio se il turno (viaggio compreso) si sovrappone, altrimenti ''.
    Nei giorni di turno diurno niente appuntamenti di lavoro, a nessuna ora. */
-function shiftClash(ds,t,tipo){
+function shiftClash(ds,t,tipo,dur){
   const k=dayKind(ds);
   if((k==='diurno'||k==='richiamo') && (!t || tipo==='lavoro' || (t>=VIA_GIORNO&&t<CASA_GIORNO))) return 'Quel giorno lavori 8–20: sei fuori casa dalle 6:30 alle 21:30';
-  if(k==='notte' && t){
+  if(k==='notte' && t && tipo==='lavoro' && t<VIA_NOTTE){
+    const fine=toMin(t)+(dur||0);
+    if(t>=FINE_VISITE_NOTTE || fine>toMin(FINE_VISITE_NOTTE)) return 'Quel giorno fai la notte: '+(dur?'finisci alle '+toHM(fine)+', ':'')+'le visite chiudono alle 18:00 e alle 18:30 parti';
+  }else if(k==='notte' && t){
     if(t>=VIA_NOTTE) return 'Quel giorno fai la notte: alle 18:30 devi partire';
     const min=1110-(+t.slice(0,2)*60 + +t.slice(3,5));            // 1110 = 18:30
     if(min<60) return 'Quel giorno fai la notte: hai solo '+min+' minuti prima di partire';
   }
+  if(t && tipo==='lavoro' && t>=CASA_NOTTE && t<INIZIO_DOPO_NOTTE && dayKind(addDays(ds,-1))==='notte') return 'Hai appena finito la notte: visite dalle 10:00';
   if(t && t<CASA_NOTTE && dayKind(addDays(ds,-1))==='notte') return 'Finisci la notte alle 8: sei a casa verso le 9:30';
   return '';
 }
-function freeDaysNear(ds,t,tipo){
+function freeDaysNear(ds,t,tipo,dur){
   const today=localDate(profile.timezone), out=[];
-  const ok=d=>!shiftClash(d,t,tipo) && !['diurno','richiamo'].includes(dayKind(d));   // il giorno della notte e' libero fino alle 18:30
+  const ok=d=>!shiftClash(d,t,tipo,dur) && !overlapOf(d,t,dur||0,ap&&ap.id) && !['diurno','richiamo'].includes(dayKind(d));   // il giorno della notte e' libero fino alle 18:30
   for(let i=1;i<8;i++){ const d=addDays(ds,-i); if(d<today) break; if(ok(d)){ out.push(d); break; } }
   for(let i=1;i<15&&out.length<2;i++){ const d=addDays(ds,i); if(ok(d)) out.push(d); }
   return out;
@@ -2062,9 +2093,7 @@ function parseAppt(txt,today){
        const w=['dom','lun','mar','mer','gio','ven','sab'].indexOf(m[1].slice(0,3).toLowerCase());
        day=addDays(today,((w-dObj(today).getDay()+7)%7)||7); });
   /* tipo */
-  const low=txt.toLowerCase();
-  const kind=/palestra|allenament|corsa|ripetute|calisthenics|calistenic|forza/.test(low)?'allenamento'
-    :/paziente|pazienti|riunione|lavoro|ufficio|caserma|collega|cliente|nutri/.test(low)?'lavoro':'personale';
+  const kind=kindOf(txt);
   let title=s.replace(/\s+/g,' ').trim().replace(/^[,;.\- ]+|[,;.\- ]+$/g,'')
     .replace(/(?: (?:il|la|alle|ore|per|di|del|a|e))+$/i,'').trim();
   if(title) title=title.charAt(0).toUpperCase()+title.slice(1);
@@ -2075,8 +2104,8 @@ function parseAppt(txt,today){
 function openAppt(id){
   const a=id?appts.find(x=>x.id===id):null;
   if(a && a.source!=='risveglio'){ toast('Si modifica da '+a.source,getVar('--gold')); return; }
-  ap = a ? {id:a.id,phrase:'',title:a.title,day:a.day,time:hhmm(a.at_time),kind:a.kind,remind:a.remind,note:a.note||'',kindSet:true,remSet:true}
-         : {id:null,phrase:'',title:'',day:agDay||localDate(profile.timezone),time:'',kind:'personale',remind:'none',note:'',kindSet:false,remSet:false};
+  ap = a ? {id:a.id,phrase:'',title:a.title,day:a.day,time:hhmm(a.at_time),kind:a.kind,remind:a.remind,note:a.note||'',kindSet:true,remSet:true,dur:String(durOf(a)),durSet:a.minutes!=null}
+         : {id:null,phrase:'',title:'',day:agDay||localDate(profile.timezone),time:'',kind:'personale',remind:'none',note:'',kindSet:false,remSet:false,dur:'0',durSet:false};
   ap.baseDay=ap.day;
   tab='appt'; render(); window.scrollTo(0,0);
   if(!a){ const i=$('#apPhrase'); if(i) i.focus(); }
@@ -2087,14 +2116,17 @@ function apChips(field,map){
 }
 function apWarnHtml(){
   if(!ap.day) return '';
-  const clash=shiftClash(ap.day,ap.time,ap.kind), same=ap.time?apOfDay(ap.day).find(x=>x.id!==ap.id&&hhmm(x.at_time)===ap.time):null;
+  const dur=+ap.dur||0, clash=shiftClash(ap.day,ap.time,ap.kind,dur), same=overlapOf(ap.day,ap.time,dur,ap.id);
   let h='';
   if(clash){
-    const days=freeDaysNear(ap.day,ap.time,ap.kind);
+    const days=freeDaysNear(ap.day,ap.time,ap.kind,dur);
     h+=`<div class="apwarn"><b>${clash}</b>${days.length?`<div style="font-size:15px;margin:6px 0 10px">Giorni liberi più vicini:</div>
       <div class="grid2">${days.map(d=>`<button type="button" class="apalt" data-action="apday" data-day="${d}">${dayShort(d)}<br><span style="font-size:14px">${({notte:'fino alle 18:30',smontante:'smontante',riposo:'riposo',salto:'salto turno',ferie:'ferie'})[dayKind(d)]||''}</span></button>`).join('')}</div>`:''}</div>`;
   }
-  if(same) h+=`<div class="apwarn"><b>Alle ${ap.time} hai già: ${esc(same.title)}</b></div>`;
+  if(same){
+    const d2=durOf(same), da=hhmm(same.at_time), n=clash?null:nextFree(ap.day,ap.time,dur,ap.kind,ap.id);
+    h+=`<div class="apwarn"><b>${d2?'Dalle '+da+' alle '+toHM(toMin(da)+d2):'Alle '+da} hai già: ${esc(same.title)}</b>${n?`<button type="button" class="apalt" data-action="aptime" data-t="${n}" style="width:100%;margin-top:10px">Sposta alle ${n}</button>`:''}</div>`;
+  }
   if(ap.day<localDate(profile.timezone)) h+='<div class="apwarn"><b>Attenzione: il giorno è già passato</b></div>';
   return h;
 }
@@ -2112,6 +2144,7 @@ function viewAppt(){
     <div id="apName" style="font-size:16px;color:var(--glow);margin:-4px 0 12px">${ap.day?dayName(ap.day)+' · '+DAY_TXT[dayKind(ap.day)]:''}</div>
     <div id="apWarn" aria-live="polite">${apWarnHtml()}</div>
     <div class="aplab">Tipo</div><div id="apKind" class="apchips">${apChips('kind',AP_KIND)}</div>
+    <div class="aplab">Durata</div><div id="apDur" class="apchips">${apChips('dur',AP_DUR)}</div>
     <div class="aplab">Avviso su Telegram</div><div id="apRem" class="apchips">${apChips('remind',AP_REM)}</div>
     <div style="font-size:14px;color:var(--dim);margin:-6px 0 14px">Il giorno prima arriva alle 18. Senza orario, l'avviso in giornata arriva alle 8.</div>
     <label class="aplab" for="apNote">Note</label>
@@ -2124,7 +2157,8 @@ function apRefresh(skip){
   const set=(id,v)=>{ const e=$(id); if(e&&id!==skip) e.value=v; };
   set('#apTitle',ap.title); set('#apDay',ap.day||''); set('#apTime',ap.time);
   $('#apName').textContent=ap.day?dayName(ap.day)+' · '+DAY_TXT[dayKind(ap.day)]:'';
-  $('#apWarn').innerHTML=apWarnHtml();
+  if(!ap.durSet) ap.dur=String(autoDur(ap.title,ap.kind));
+  $('#apWarn').innerHTML=apWarnHtml(); $('#apDur').innerHTML=apChips('dur',AP_DUR);
   if(!ap.remSet) ap.remind=ap.time?'1h':'none';                  // v3.6: con un orario l'avviso si accende da solo
   $('#apKind').innerHTML=apChips('kind',AP_KIND); $('#apRem').innerHTML=apChips('remind',AP_REM);
 }
@@ -2135,7 +2169,7 @@ function apInput(e){
     ap.phrase=e.target.value;
     const r=parseAppt(ap.phrase,localDate(profile.timezone));
     ap.title=r.title; ap.day=r.day||ap.baseDay; ap.time=r.time||''; if(!ap.kindSet) ap.kind=r.kind;
-  }else if(id==='#apTitle') ap.title=e.target.value;
+  }else if(id==='#apTitle'){ ap.title=e.target.value; if(!ap.kindSet) ap.kind=kindOf(ap.title+' '+ap.phrase); }
   else if(id==='#apDay'){ ap.day=e.target.value; if(ap.day) ap.baseDay=ap.day; }
   else if(id==='#apTime') ap.time=e.target.value;
   else if(id==='#apNote'){ ap.note=e.target.value; return; }
@@ -2147,7 +2181,7 @@ async function saveAppt(btn){
   if(!title){ toast('Scrivi il titolo',getVar('--red')); return; }
   if(!ap.day){ toast('Scegli il giorno',getVar('--red')); return; }
   btn.disabled=true;
-  const row={user_id:OWNER_ID,title:title.slice(0,200),kind:ap.kind,day:ap.day,at_time:ap.time||null,note:ap.note.trim()||null,remind:ap.remind};
+  const row={user_id:OWNER_ID,title:title.slice(0,200),kind:ap.kind,day:ap.day,at_time:ap.time||null,note:ap.note.trim()||null,remind:ap.remind,minutes:+ap.dur||0};
   const {error}= ap.id ? await sb.from('appointments').update(row).eq('id',ap.id) : await sb.from('appointments').insert(row);
   if(error){ btn.disabled=false; toast('Non salvato, riprova',getVar('--red')); return; }
   agDay=ap.day; ap=null; tab='cal'; calMonth={y:dObj(agDay).getFullYear(),m:dObj(agDay).getMonth()};
@@ -2157,7 +2191,7 @@ async function saveAppt(btn){
 /* ---------- viste ---------- */
 function apCard(a){
   const k=AP_KIND[a.kind]||AP_KIND.personale;
-  const sub=[k.n+(a.source!=='risveglio'?', da '+a.source:''), a.remind!=='none'?'avviso '+AP_REM[a.remind].toLowerCase():''].filter(Boolean).join(', ');
+  const sub=[k.n+(a.source!=='risveglio'?', da '+a.source:''), a.at_time&&durOf(a)?'fino alle '+toHM(toMin(hhmm(a.at_time))+durOf(a)):'', a.remind!=='none'?'avviso '+AP_REM[a.remind].toLowerCase():''].filter(Boolean).join(', ');
   const card=`<div data-action="apopen" data-id="${a.id}" style="padding:11px 14px;min-height:44px;cursor:pointer;background:color-mix(in srgb,${k.c} 13%,#070C18);border:1px solid color-mix(in srgb,${k.c} 45%,transparent)">
       <div style="font-size:18px;font-weight:700;line-height:1.2;overflow-wrap:anywhere">${esc(a.title)}</div>
       <div style="font-size:14px;font-weight:600;color:${k.c}">${esc(sub)}</div>
@@ -2579,7 +2613,8 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='apnew') openAppt(null);
   else if(a==='apopen') openAppt(el.dataset.id);
   else if(a==='apcancel'){ ap=null; tab='cal'; render(); }
-  else if(a==='apset'){ ap[el.dataset.f]=el.dataset.v; if(el.dataset.f==='kind') ap.kindSet=true; if(el.dataset.f==='remind') ap.remSet=true; apRefresh(); }
+  else if(a==='apset'){ ap[el.dataset.f]=el.dataset.v; if(el.dataset.f==='kind') ap.kindSet=true; if(el.dataset.f==='remind') ap.remSet=true; if(el.dataset.f==='dur') ap.durSet=true; apRefresh(); }
+  else if(a==='aptime'){ ap.time=el.dataset.t; apRefresh(); }
   else if(a==='apday'){ ap.day=ap.baseDay=el.dataset.day; apRefresh(); }
   else if(a==='apsave') saveAppt(el);
   else if(a==='apdel'){ const id=ap.id; ap=null; tab='cal'; swipeDelete('appt',id); }

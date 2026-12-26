@@ -364,6 +364,12 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Giorni senza turno: puo' lavorare come nutrizionista.
 - `shiftClash(ds,t,tipo)` e `freeDaysNear` applicano queste regole; il giorno della notte e' proposto tra le alternative.
 
+### Durata delle visite (v3.8)
+- Controllo 30 minuti, prima visita un'ora. Visite a Matera, a 10 minuti da casa, una dopo l'altra senza pausa.
+- Colonna `appointments.minutes` (null = calcolata dal titolo, 0 = nessuna). Funzioni `autoDur`, `durOf`, `overlapOf`, `nextFree`, `kindOf`.
+- Giorno della notte: ultima visita finita entro le 18:00. Mattina dopo la notte: visite dalle 10:00.
+- Se due appuntamenti si accavallano, avviso e bottone "Sposta alle ...".
+
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
 2. ~~Agenda appuntamenti~~ ✅ (v3.2)
