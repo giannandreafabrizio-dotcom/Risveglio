@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **4.3**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **4.4**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -539,3 +539,14 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - Menu a sinistra, schermate in 2 o 3 colonne, finestre al centro. Stesso stile.
 - `deskLayout()` in `index.html` sposta i blocchi in colonne dopo ogni `render()`; il CSS è tutto sotto `html.desk`. Se si cambia la struttura di una schermata, controllare anche lì.
 - Widget: in "Prossimi" prima visite e lavoro, poi il resto (funzione `widget`, versione 3).
+
+### Dungeon della vita (v4.4, 26 dicembre 2026)
+
+- I cinque obiettivi di quando era piccolo, come Dungeon con grado, tappe e Boss. Al massimo due aperti (`DG_MAX`). Nessuna penalità sui sogni; quelle delle quest restano piene.
+- Tappa +50 XP (`DG_XP`), Boss +100 XP (`DG_BOSS`), motivo `dungeon` in `xp_events`. "Non è ancora superata" toglie gli stessi XP.
+- Tabelle: `dungeons`, `dungeon_steps` (`places` = paesi da accendere, `days` = giorni minimi del viaggio), `visited_places` (codice del paese a due lettere, oppure `X-DXB` Dubai e `X-BOB` Bora Bora; `year`; `trip` = nome del viaggio uguale a quello di Patrimonio). RLS `solo_fabrizio`.
+- Foto delle tappe nel bucket privato `progress-photos`, nome `dung-...`, rimpicciolite sul telefono.
+- Finestre di viaggio: calcolate dal salto turno con 0, 2, 4 o 6 turni di ferie (`dgFinestre`). Scegliere una finestra non segna le ferie in agenda.
+- Per aggiungere un Dungeon: una riga in `dungeons` e le sue tappe in `dungeon_steps`; icone in `DG_IC` (`gate` è quella generica).
+- Mappa incorporata (`MAPPA`), dati Natural Earth, pubblico dominio.
+- Patrimonio: i viaggi si confrontano per nome e anno durante la sincronizzazione mensile. I costi restano solo in Patrimonio.
