@@ -567,3 +567,13 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - Sigillato (sagoma e "???") finché mancano tappe; appare quando si supera l'ultima tappa prima del Boss (`dgApparso`), con l'evocazione a tutto schermo (`dgEvoca`, scena WebGL2 in `boss.js`, sorgente `sorgenti/boss.glsl`). Senza WebGL2 resta l'immagine ferma.
 - Si può battere solo dopo che è apparso. Vinto, diventa la carta col ritratto nell'esercito.
 - Per un Boss nuovo: due immagini con il cerchio nello stesso punto, più una riga in `DG_BOSSI`. Senza riga il Dungeon funziona come prima.
+
+### Corse e camminate (v4.8, 26 dicembre 2026)
+
+- Dungeon La Maratona, quattro schede: Milano, Mondo, Archivio, Allenatore. Tabella `runs` (`kind`: facile, ripetute, mezza, maratona, sfida, camminata; `source` ed `external_id` pronti per l'orologio). Note dell'allenatore in `coach_notes`.
+- Strada 1, solo corse: Matera, Melfi, Napoli, Roma, Firenze, Bologna, Milano, circa 1080 km (`CO_MI`). Traguardi decisi: Melfi 105, Roma 485, Boss Milano 1080.
+- Strada 2, corse più camminate: giro del mondo di circa 18.070 km via terra (`CO_GIRO`), passa per i sette sogni. Voli e navi non contano km. Nessun XP sul giro.
+- Una corsa si scrive una volta: aggiorna Registro (`stat_logs` corsa), settimana, mappe e archivio. In agenda il pulsante "Segna la corsa" compila km e tipo dal titolo.
+- Le camminate non contano come allenamento. Passi: 0,75 m l'uno (`CO_PASSO`).
+- La riga "fare una maratona" della lista si accende solo con una maratona registrata.
+- Le distanze sono indicative.

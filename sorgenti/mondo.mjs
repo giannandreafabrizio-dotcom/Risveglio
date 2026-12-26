@@ -4,7 +4,7 @@ const {P,A}=D, LO=feature(D.lo,D.lo.objects.c).features, HI=feature(D.hi,D.hi.ob
 const SP={'X-BOB':[-151.7,-16.5],'X-DXB':[55.3,25.2]}, piccolo=c=>!SP[c]&&(A[c]||0)<.03, PIC=Object.keys(P).filter(piccolo);
 /* centro e raggio di ogni forma: si disegnano solo quelle in vista, cosi' il globo resta fluido anche ingrandito */
 for(const L of [LO,HI]) for(const f of L){ f.k=geoCentroid(f); f.r=0; const g=f.geometry.coordinates; for(const p of f.geometry.type==='Polygon'?[g]:g) for(const q of p[0]) f.r=Math.max(f.r,geoDistance(f.k,q)); }
-window.MONDO={make({has,nome,sogni,pick}){
+window.MONDO={make({has,nome,sogni,pick,strada}){
   const box=document.createElement('div'), cv=document.createElement('canvas'), x=cv.getContext('2d'); box.style.cssText='position:relative;width:100%;height:100%'; box.append(cv);
   const bus=document.createElement('button'); bus.className='glb'; bus.hidden=true; bus.setAttribute('aria-label','Rimetti il nord in alto'); bus.innerHTML='<svg viewBox="-20 -20 40 40"><path d="M0-14L5 0H-5Z" fill="#FF5468"/><path d="M0 14L5 0H-5Z" fill="#E6F1FF"/></svg>'; box.append(bus);
   cv.className='gl'; cv.setAttribute('role','img'); cv.setAttribute('aria-label','Globo dei paesi visitati');
@@ -16,6 +16,14 @@ window.MONDO={make({has,nome,sogni,pick}){
   function pin(c,col,lab){ const p=SP[c]||P[c]; if(!p||geoDistance(p,[-rot[0],-rot[1]])>1.45) return; const q=pr(p); if(!q) return;
     x.beginPath(); x.arc(q[0],q[1],4,0,7); x.fillStyle=col; x.shadowColor=col; x.shadowBlur=10; x.fill(); x.shadowBlur=0;
     if(lab){ x.font='700 17px Rajdhani,sans-serif'; x.textAlign='center'; x.lineWidth=4; x.strokeStyle='#03060F'; x.strokeText(lab,q[0],q[1]-10); x.fillStyle='#fff'; x.fillText(lab,q[0],q[1]-10); } }
+  /* percorso sul globo: strada() = {P:[[nome,lon,lat,km totali,volo]],k:km fatti} */
+  function via(path){ const {P:T,k}=strada(), cen=[-rot[0],-rot[1]]; let qui=T[0].slice(1,3), pros=null; x.lineCap='round';
+    const linea=(a,b,c,w,d)=>{ x.beginPath(); path({type:'LineString',coordinates:[a,b]}); x.setLineDash(d); x.strokeStyle=c; x.lineWidth=w; x.stroke(); x.setLineDash([]); };
+    for(let i=1;i<T.length;i++){ const a=T[i-1], b=T[i], pa=a.slice(1,3), pb=b.slice(1,3), fatto=k>=b[3]; linea(pa,pb,fatto?'#3DF5A0':'rgba(190,210,255,.5)',fatto?3:1.6,b[4]?[2,6]:[]);
+      if(fatto) qui=pb; else if(!pros){ pros=b; if(!b[4]){ const m=geoInterpolate(pa,pb)((k-a[3])/(b[3]-a[3])); linea(pa,m,'#3DF5A0',3,[]); qui=m; } } }
+    const posti=[]; [pros,...T.filter(t=>t!==pros)].forEach(t=>{ if(!t) return; const i=T.indexOf(t), p=t.slice(1,3); if(geoDistance(p,cen)>1.45||i===T.length-1) return; const q=pr(p), f=k>=t[3]; x.beginPath(); x.arc(q[0],q[1],3.4,0,7); x.fillStyle=f?'#3DF5A0':'#0A1230'; x.fill(); x.lineWidth=1.5; x.strokeStyle=f?'#3DF5A0':'#BED2FF'; x.stroke();
+      if((z>1.9||t===pros)&&!posti.some(u=>Math.abs(u[0]-q[0])<62&&Math.abs(u[1]-q[1])<17)){ posti.push(q); x.font='700 15px Rajdhani,sans-serif'; x.textAlign='center'; x.lineWidth=4; x.strokeStyle='#03060F'; x.strokeText(t[0],q[0],q[1]-9); x.fillStyle=f?'#fff':'#C9D8FF'; x.fillText(t[0],q[0],q[1]-9); } });
+    if(geoDistance(qui,cen)<1.5){ const q=pr(qui); x.beginPath(); x.arc(q[0],q[1],7,0,7); x.fillStyle='#fff'; x.shadowColor='#3DF5A0'; x.shadowBlur=16; x.fill(); x.shadowBlur=0; x.lineWidth=3; x.strokeStyle='#3DF5A0'; x.stroke(); } }
   function draw(){ const c=W/2, r=R*z, busy=moving||fly||auto, dream=new Set(sogni.filter(s=>!SP[s]&&!has(s)));
     x.clearRect(0,0,W,W); x.fillStyle='#BFE9FF'; for(const s of stars){ x.globalAlpha=s[3]; x.fillRect(s[0],s[1],s[2],s[2]); } x.globalAlpha=1;
     let g=x.createRadialGradient(c,c,r*.96,c,c,r*1.16); g.addColorStop(0,'rgba(47,140,255,.75)'); g.addColorStop(.3,'rgba(47,120,255,.25)'); g.addColorStop(1,'rgba(47,120,255,0)'); x.fillStyle=g; x.fillRect(0,0,W,W);
@@ -26,6 +34,7 @@ window.MONDO={make({has,nome,sogni,pick}){
     x.beginPath(); for(const f of F) if(has(f.id)) path(f); x.fillStyle='#8FF0FF'; x.shadowColor='#6FE9FF'; x.shadowBlur=busy?8:18; x.fill(); x.shadowBlur=0; x.strokeStyle='#1C7C9C'; x.lineWidth=.8; x.stroke();
     g=x.createRadialGradient(c-r*.35,c-r*.4,r*.2,c,c,r); g.addColorStop(0,'rgba(255,255,255,.07)'); g.addColorStop(.6,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,2,12,.6)'); x.beginPath(); x.arc(c,c,r,0,7); x.fillStyle=g; x.fill(); x.strokeStyle='#4B8BFF'; x.lineWidth=2; x.stroke();
     for(const v of PIC) if(has(v)) pin(v,'#D6FAFF'); for(const s in SP) if(sogni.includes(s)) pin(s,has(s)?'#D6FAFF':'#FFC663');
+    if(strada) via(path);
     if(sel) pin(sel,has(sel)?'#fff':'#FFC663',nome(sel)); }
   /* ---------- gesti come in Mappe di Apple ---------- */
   const mid=()=>[W/2,W/2], len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]), sync=()=>pr.rotate(rot).scale(R*z).translate(mid());
@@ -91,4 +100,5 @@ window.MONDO={make({has,nome,sogni,pick}){
   cv.addEventListener('gestureend',e=>{ e.preventDefault(); if(ges&&ges.r&&Math.abs(rot[2])<12) nord(); ges=null; },{passive:false});
   bus.addEventListener('click',()=>{ ferma(); nord(); });
   return {el:box, start(){ dirty=true; if(!on){ on=true; last=performance.now(); requestAnimationFrame(loop); } }, zoom:k=>zoomDolce(mid(),k), stato:()=>({z,rot,sel,vel}), punto:q=>{ sync(); return pr.invert(q); },
+    vai(p,v){ ferma(); fly={g:rot[2],t:performance.now(),f:geoInterpolate([-rot[0],-rot[1]],p),z0:zr,z1:v}; dirty=true; },
     fly(c){ const p=SP[c]||P[c]; if(!p) return; ferma(); const a=A[c]||0; fly={g:rot[2],t:performance.now(),f:geoInterpolate([-rot[0],-rot[1]],p),z0:zr,z1:a>3?1.15:a>.5?1.7:a>.05?2.4:3}; sel=c; dirty=true; }}; }};
