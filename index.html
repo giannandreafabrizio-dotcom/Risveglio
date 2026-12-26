@@ -435,7 +435,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "4.8";
+const APP_VERSION = "4.9";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -1604,7 +1604,14 @@ async function loadCorse(){ try{
     const [r,c]=await Promise.all([sb.from('runs').select('*').eq('user_id',OWNER_ID).order('day',{ascending:false}),sb.from('coach_notes').select('*').eq('user_id',OWNER_ID).order('day',{ascending:false})]);
     if(r.error) return; corse=(r.data||[]).map(x=>({...x,km:+x.km,minutes:x.minutes?+x.minutes:null})); coachNote=c.error?[]:c.data||[]; corseOk=true;
   }catch(e){ console.error('corse',e); } }
-const coSoloCorse=()=>corse.filter(r=>r.kind!=='camminata'), coSomma=l=>Math.round(l.reduce((a,r)=>a+r.km,0)*10)/10, coKm=()=>coSomma(coSoloCorse()), coMondo=()=>coSomma(corse);
+const coSoloCorse=()=>corse.filter(r=>r.kind!=='camminata'), coSomma=l=>Math.round(l.reduce((a,r)=>a+r.km,0)*10)/10, coKm=()=>coSomma(coSoloCorse());
+/* v4.9: giro del mondo = corse + camminate. A piedi, giorno per giorno: i passi (Apple Salute o Registro) meno quelli fatti correndo,
+   circa 1.020 per km di corsa, oppure le camminate scritte a mano se sono di piu'. Cosi' niente si conta due volte. */
+function coPiedi(){ const g={}; statRows.forEach(r=>{ if(r.activity==='passi') (g[r.log_date]=g[r.log_date]||{p:0,c:0,m:0}).p=+r.amount||0; });
+  corse.forEach(r=>{ const x=g[r.day]=g[r.day]||{p:0,c:0,m:0}; x[r.kind==='camminata'?'m':'c']+=r.km; });
+  return Object.values(g).reduce((a,x)=>a+Math.max(x.m,(x.p-x.c*1020)*CO_PASSO,0),0); }
+const coMondo=()=>Math.round((coSomma(coSoloCorse())+coPiedi())*10)/10;
+const coPassi=()=>{ const l=statRows.filter(r=>r.activity==='passi'&&+r.amount>0).sort((a,b)=>b.log_date.localeCompare(a.log_date))[0]; return l?`<br>Ultimi passi: ${coN(+l.amount,0)}, ${dgDate(l.log_date)}`:''; };
 const coN=(n,d=1)=>n.toLocaleString('it-IT',{maximumFractionDigits:d});
 const coRit=(k,m)=>{ const s=Math.round(m*60/k); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }, coDur=m=>{ const h=Math.floor(m/60), x=Math.round(m%60); return h?h+' h '+x+' min':x+' min'; };
 /* dove sei: P = punti con i km totali in posizione i */
@@ -1630,7 +1637,7 @@ function coPagina(d,nx,tappe){ const l=coSoloCorse(), k=coKm(), m=coMondo(), cm=
   const tab=`<div class="seg cot" style="margin-top:0">${[['milano','Milano'],['mondo','Mondo'],['archivio','Archivio'],['coach','Allenatore']].map(([v,t])=>`<button data-action="dgcotab" data-v="${v}" aria-pressed="${dgCo===v}" class="${dgCo===v?'on':''}">${t}</button>`).join('')}</div>`;
   if(!corseOk) return tab+'<div class="apwarn"><b>Corse non caricate: controlla la connessione e riapri l\'app</b></div>';
   if(dgCo==='archivio') return tab+coArchivio(); if(dgCo==='coach') return tab+coCoach();
-  if(dgCo==='mondo'){ const q=coDove(CO_GIRO,3,m); return tab+`<div class="dg2 w"><div><div class="glw"><div id="dgGiro"><p>Carico il globo…</p></div><div class="glz"><button data-action="dgcozoom" data-k="1.5" aria-label="Ingrandisci">+</button><button data-action="dgcozoom" data-k=".6667" aria-label="Rimpicciolisci">−</button></div></div><button class="dgb" data-action="dgcoqui" style="margin-top:6px">Portami dove sono</button>${piu}${coBox(m,CO_GIRO,3,'Hai fatto il giro del mondo!',`${coN(k)} di corsa, ${coN(Math.round((m-k)*10)/10)} a piedi`)}</div>
+  if(dgCo==='mondo'){ const q=coDove(CO_GIRO,3,m); return tab+`<div class="dg2 w"><div><div class="glw"><div id="dgGiro"><p>Carico il globo…</p></div><div class="glz"><button data-action="dgcozoom" data-k="1.5" aria-label="Ingrandisci">+</button><button data-action="dgcozoom" data-k=".6667" aria-label="Rimpicciolisci">−</button></div></div><button class="dgb" data-action="dgcoqui" style="margin-top:6px">Portami dove sono</button>${piu}${coBox(m,CO_GIRO,3,'Hai fatto il giro del mondo!',`${coN(k)} di corsa, ${coN(Math.round((m-k)*10)/10)} a piedi`+coPassi())}</div>
       <div><div class="dgh">Il percorso<small>voli e navi non contano</small></div><div class="cogi">${CO_GIRO.map((p,i)=>`<div class="${m>=p[3]&&(i===0||!q.b||i<CO_GIRO.indexOf(q.b)||q.fine)?'ok':p===q.b?'now':''}"><span>${p[4]?'<em>~</em>':''}${p[0]}${CO_SOGNI.includes(p[0])?'<i>sogno</i>':''}</span><b>${coN(p[3],0)} km</b></div>`).join('')}</div></div></div>`; }
   return tab+`<div class="dg2"><div><div id="coMap">${coMappa(k)}</div><div class="seg" style="margin:0;grid-template-columns:1fr 1fr">${[[0,'Tutta la strada'],[1,'Dove sono']].map(([v,t])=>`<button data-action="dgcoz" data-v="${v}" aria-pressed="${+dgCoZ===v}" class="${+dgCoZ===v?'on':''}">${t}</button>`).join('')}</div>${piu}${coBox(k,CO_MI.pt,3,'Sei arrivato a Milano!')}
     <div class="wst3"><div><b>${l.length?coN(Math.max(...l.map(r=>r.km)))+' km':'0'}</b><span>Più lunga</span></div><div><b>${cm.length?coRit(coSomma(cm),cm.reduce((a,r)=>a+r.minutes,0)):'–'}</b><span>Min al km</span></div><div><b>${l.length}</b><span>Corse</span></div></div></div><div><div class="dgnx">${nx}</div>${tappe}</div></div>`; }
@@ -3036,6 +3043,7 @@ function viewProfile(){
       <div class="mono" style="font-size:11px;color:var(--dim);text-align:center;margin-top:12px">versione ${APP_VERSION}</div>
       <button data-action="tgtest" style="width:100%;margin-top:14px;font-size:16px;font-weight:600;color:var(--sys);border:1px solid var(--line);background:transparent">Prova Telegram</button>
       <button data-action="wgopen" style="width:100%;margin-top:10px;font-size:16px;font-weight:600;color:var(--sys);border:1px solid var(--line);background:transparent">Widget iPhone</button>
+      <button data-action="saopen" style="width:100%;margin-top:10px;font-size:16px;font-weight:600;color:var(--sys);border:1px solid var(--line);background:transparent">Passi da Apple Salute</button>
       <button class="mono" data-action="logout" style="width:100%;padding:12px;margin-top:14px;font-size:12px;letter-spacing:1px;color:var(--dim);border:1px solid var(--line);background:transparent">ESCI DA QUESTO DISPOSITIVO</button></div>`;
 }
 
@@ -3237,6 +3245,7 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='logout') logout();
   else if(a==='tgtest') tgTest(el);
   else if(a==='wgopen') wgOpen();
+  else if(a==='saopen') saOpen();
   else if(a==='wopen'){ curPlan=el.dataset.id; openEx=null; wView='plan'; render(); }
   else if(a==='wback'){ wView='list'; openEx=null; render(); }
   else if(a==='wback2'){ wView='plan'; render(); }
@@ -3344,6 +3353,8 @@ document.getElementById('special').addEventListener('click',e=>{
   if(sex){ saveExForm(); return; }
   const dg=e.target.closest('[data-action^="dg"]');
   if(dg){ if(!dg.disabled) dgAct(dg); return; }
+  const sa=e.target.closest('[data-action="samake"],[data-action="sacopy"]');
+  if(sa){ if(sa.dataset.action==='samake') saMake(sa); else if(sa.dataset.action==='sacopy') saCopy(sa); return; }
   const wg=e.target.closest('[data-action^="wg"]');
   if(wg){ wg.dataset.action==='wgmake'?wgMake(wg):wgCopy(wg); return; }
   const wk=e.target.closest('[data-action="welcome-ok"]');
@@ -3486,6 +3497,20 @@ async function wgCopy(btn){
   try{ await navigator.clipboard.writeText(wgText); btn.textContent='COPIATO ✓'; toast('COPIATO',getVar('--green')); }
   catch(e){ toast('Copia non riuscita, riprova',getVar('--red')); }
 }
+/* v4.9: passi da Apple Salute con Comandi rapidi. Funzione Supabase "salute"; stessa regola del widget: qui nasce la chiave, nel database solo l'impronta. */
+let saText=''; const saUrl=()=>SUPABASE_URL+'/functions/v1/salute';
+const saBox=h=>{ wgBox(h); $('#special').querySelector('.box>div>div').textContent='Passi da Apple Salute'; };
+async function saOpen(){ saText='';
+  const {data,error}=await sb.from('health_key').select('created_at,last_at,last_days').eq('id',1).maybeSingle(); const k=error?null:data;
+  const st=k&&k.last_at?`<div style="font-size:17px;font-weight:700;color:var(--green);margin-bottom:12px">Collegato. Ultimo arrivo: ${new Date(k.last_at).toLocaleString('it-IT',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}</div>`:k?'<div style="font-size:17px;font-weight:700;color:var(--gold);margin-bottom:12px">Testo creato, nessun passo ancora arrivato</div>':'';
+  saBox(st+`<div style="font-size:16px;line-height:1.45;color:var(--dim);margin-bottom:16px">L'app Comandi rapidi dell'iPhone manda qui solo i passi degli ultimi 7 giorni. Crea il testo da incollare nel comando.${k?'<br><br>Un testo nuovo annulla quello di prima.':''}</div><button class="btnfull" data-action="samake">CREA IL TESTO</button>`); }
+async function saMake(btn){ btn.disabled=true; btn.textContent='Preparo…'; const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  try{ const k=hex(crypto.getRandomValues(new Uint8Array(32))), hash=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k)));
+    const {error}=await sb.from('health_key').upsert({id:1,hash,created_at:new Date().toISOString(),last_at:null,last_days:null},{onConflict:'id'}); if(error) throw 0;
+    saText=k+'\nPASSI\n\nDATE\n';
+    saBox('<div style="font-size:16px;line-height:1.45;color:var(--dim);margin-bottom:16px">Copia prima il testo, poi l\'indirizzo. Contiene la tua chiave personale: non mandarlo a nessuno.</div><button class="btnfull" data-action="sacopy" data-w="t">COPIA IL TESTO</button><button class="btnfull" data-action="sacopy" data-w="u" style="margin-top:10px">COPIA L\'INDIRIZZO</button>');
+  }catch(e){ btn.disabled=false; btn.textContent='CREA IL TESTO'; toast('Non riuscito, riprova',getVar('--red')); } }
+async function saCopy(btn){ try{ await navigator.clipboard.writeText(btn.dataset.w==='u'?saUrl():saText); btn.textContent='COPIATO ✓'; toast('COPIATO',getVar('--green')); }catch(e){ toast('Copia non riuscita, riprova',getVar('--red')); } }
 function askInfo(t,x){
   const m=$('#special');
   m.innerHTML='<div class="box"><div style="padding:22px 18px;text-align:center"><div style="font-size:21px;font-weight:700;margin-bottom:8px">'+esc(t)+'</div><div style="font-size:16px;color:var(--dim);margin-bottom:18px">'+esc(x)+'</div><button class="btnfull" data-action="close-special">HO CAPITO</button></div></div>';

@@ -577,3 +577,11 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - Le camminate non contano come allenamento. Passi: 0,75 m l'uno (`CO_PASSO`).
 - La riga "fare una maratona" della lista si accende solo con una maratona registrata.
 - Le distanze sono indicative.
+
+### Passi da Apple Salute (v4.9, 26 dicembre 2026)
+
+- Comando rapido sull'iPhone: Trova campioni di Salute (Passi, ultimi 7 giorni, raggruppati per giorno), Testo, Ottieni contenuto dell'URL (POST, corpo File). Funzione Supabase `salute` (verify_jwt spento, controlla la chiave nella prima riga). Codice in `supabase/functions/salute/`.
+- Chiave creata in Profilo, "Passi da Apple Salute"; in `health_key` solo l'impronta e l'ultimo arrivo. La riga PROVA nel testo controlla senza salvare.
+- I passi vanno in `stat_logs` (`passi`, variant `salute`); si tiene il valore più alto del giorno.
+- Giro del mondo: `coPiedi()` toglie i passi fatti correndo (circa 1.020 per km) e non somma le camminate scritte a mano se sono già nei passi.
+- Le corse restano scritte a mano finché non c'è l'orologio.
