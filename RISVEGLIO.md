@@ -550,3 +550,12 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - Per aggiungere un Dungeon: una riga in `dungeons` e le sue tappe in `dungeon_steps`; icone in `DG_IC` (`gate` è quella generica).
 - Mappa incorporata (`MAPPA`), dati Natural Earth, pubblico dominio.
 - Patrimonio: i viaggi si confrontano per nome e anno durante la sincronizzazione mensile. I costi restano solo in Patrimonio.
+
+### L'Esploratore: tutto il mondo (v4.5, 26 dicembre 2026)
+
+- L'obiettivo non è più visitare 7 posti, ma vedere tutto il mondo. I 7 posti restano come sogni, in oro.
+- Tre viste: Globo (si gira, zoom, tocco sul paese), Mappa piatta, Europa.
+- Il globo è in `mondo.js`, scaricato solo quando si apre l'Esploratore. Si rigenera da `sorgenti/`: `npx esbuild mondo.mjs --bundle --minify --charset=utf8 --outfile=../mondo.js` (servono `d3-geo` e `topojson-client`).
+- Statistiche su 195 Stati (`DG_CONT`: 193 ONU, Vaticano, Palestina), 6 continenti e superficie (`DG_AREA`, Antartide esclusa). Gli altri territori si accendono ma non contano.
+- Traguardi: colonna `target` in `dungeon_steps`. La tappa si può superare solo quando i paesi visitati arrivano al numero. Decisi: 20, 35 e Boss a 50 paesi.
+- Giorni minimi dei viaggi sognati in `DG_METE`, usati da "Trova i giorni per un viaggio".
