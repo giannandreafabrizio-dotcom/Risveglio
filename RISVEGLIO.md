@@ -377,6 +377,16 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Collegamento da fare solo dopo che Fabrizio sceglie dove segnare le visite future. Mai scrivere in NutriGest senza il suo si': l'app riscrive tutti gli eventi a ogni salvataggio.
 - NutriGest 2.0 e' all'inizio e non ha ancora il calendario.
 
+### Widget iPhone (v4.0)
+- Si fa con l'app gratuita Scriptable. Profilo, "Widget iPhone", crea e copia il testo (`widget.js` con la chiave dentro).
+- La chiave nasce sul telefono; in `widget_key` c'e' solo l'impronta sha256. Crearne una nuova annulla la vecchia. Mai scriverla nel repository o in chat.
+- Funzione Supabase `widget`, sola lettura. Misure: piccolo, medio, grande, schermata di blocco (li' le visite sono solo "Lavoro", senza nomi).
+
+### Agenda e NutriGest (deciso da Fabrizio il 26 dicembre 2026)
+- Agenda principale: Risveglio. NutriGest resta separato, niente collegamento automatico.
+- Ogni tanto si riportano gli appuntamenti in NutriGest, soprattutto per la parte economica: controllo 30 euro, prima visita 70 euro.
+- Gli eventi passati non interessano. Prima di scrivere in NutriGest: elenco mostrato a Fabrizio e suo si'.
+
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
 2. ~~Agenda appuntamenti~~ ✅ (v3.2)

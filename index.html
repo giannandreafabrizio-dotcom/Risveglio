@@ -293,7 +293,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "3.9";
+const APP_VERSION = "4.0";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -2386,6 +2386,7 @@ function viewProfile(){
       <button class="demo" data-action="skip">✕ QUEST GIORNALIERA SALTATA (−${SKIP_PENALTY} XP)</button>
       <div class="mono" style="font-size:11px;color:var(--dim);text-align:center;margin-top:12px">versione ${APP_VERSION}</div>
       <button data-action="tgtest" style="width:100%;margin-top:14px;font-size:16px;font-weight:600;color:var(--sys);border:1px solid var(--line);background:transparent">Prova Telegram</button>
+      <button data-action="wgopen" style="width:100%;margin-top:10px;font-size:16px;font-weight:600;color:var(--sys);border:1px solid var(--line);background:transparent">Widget iPhone</button>
       <button class="mono" data-action="logout" style="width:100%;padding:12px;margin-top:14px;font-size:12px;letter-spacing:1px;color:var(--dim);border:1px solid var(--line);background:transparent">ESCI DA QUESTO DISPOSITIVO</button></div>`;
 }
 
@@ -2584,6 +2585,7 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='startpath') startPath();
   else if(a==='logout') logout();
   else if(a==='tgtest') tgTest(el);
+  else if(a==='wgopen') wgOpen();
   else if(a==='wopen'){ curPlan=el.dataset.id; openEx=null; wView='plan'; render(); }
   else if(a==='wback'){ wView='list'; openEx=null; render(); }
   else if(a==='wback2'){ wView='plan'; render(); }
@@ -2682,6 +2684,8 @@ document.getElementById('special').addEventListener('click',e=>{
   if(spl){ savePlanForm(); return; }
   const sex=e.target.closest('[data-action="save-ex"]');
   if(sex){ saveExForm(); return; }
+  const wg=e.target.closest('[data-action^="wg"]');
+  if(wg){ wg.dataset.action==='wgmake'?wgMake(wg):wgCopy(wg); return; }
   const wk=e.target.closest('[data-action="welcome-ok"]');
   if(wk){ $('#special').style.display='none';
     if(musicPref&&bgmOk&&bgm&&bgm.paused) bgm.play().catch(()=>{}); return; }
@@ -2792,6 +2796,35 @@ async function tgTest(btn){
   const why={segreti:'Mancano le chiavi del bot su Supabase',token:'Chiave del bot sbagliata',chat:'Numero della chat sbagliato'};
   if(res&&res.ok) toast('MESSAGGIO INVIATO',getVar('--green'));
   else await askInfo('Telegram non risponde',(res&&why[res.reason])||'Controlla la connessione e riprova.');
+}
+/* v4.0: widget iPhone con l'app Scriptable. La chiave nasce qui, nel database va solo la sua impronta:
+   il testo da copiare la contiene, quindi non si mostra e non si salva. Una chiave nuova annulla la vecchia. */
+let wgText='';
+function wgBox(inner){
+  const m=$('#special');
+  m.innerHTML='<div class="box"><div style="padding:22px 18px"><div style="font-size:21px;font-weight:700;margin-bottom:10px">Widget iPhone</div>'+inner+'<button data-action="close-special" style="width:100%;margin-top:10px;padding:13px;font-size:16px;color:var(--dim);border:1px solid var(--line);background:transparent">Chiudi</button></div></div>';
+  m.style.display='grid';
+}
+function wgOpen(){
+  wgText='';
+  wgBox('<div style="font-size:16px;line-height:1.45;color:var(--dim);margin-bottom:16px">Prima scarica Scriptable dall\'App Store, è gratuita. Poi crea il testo del widget e copialo.<br><br>Se avevi già un widget, smette di aggiornarsi finché non incolli il testo nuovo.</div><button class="btnfull" data-action="wgmake">CREA IL WIDGET</button>');
+}
+async function wgMake(btn){
+  btn.disabled=true; btn.textContent='Preparo…';
+  const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  try{
+    const f=await fetch('widget.js?t='+Date.now(),{cache:'no-store'}); if(!f.ok) throw 0;
+    const src=await f.text(); if(!src.includes('"__CHIAVE__"')) throw 0;
+    const k=hex(crypto.getRandomValues(new Uint8Array(32)));
+    const hash=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k)));
+    const {error}=await sb.from('widget_key').upsert({id:1,hash,created_at:new Date().toISOString()},{onConflict:'id'}); if(error) throw 0;
+    wgText=src.replace('__CHIAVE__',k).replace('__URL__',SUPABASE_URL);
+    wgBox('<div style="font-size:16px;line-height:1.45;color:var(--dim);margin-bottom:16px">È pronto. Copialo e incollalo in Scriptable, in uno script nuovo.<br><br>Contiene la tua chiave personale: non mandarlo a nessuno.</div><button class="btnfull" data-action="wgcopy">COPIA IL WIDGET</button>');
+  }catch(e){ btn.disabled=false; btn.textContent='CREA IL WIDGET'; toast('Non riuscito, riprova',getVar('--red')); }
+}
+async function wgCopy(btn){
+  try{ await navigator.clipboard.writeText(wgText); btn.textContent='COPIATO ✓'; toast('COPIATO',getVar('--green')); }
+  catch(e){ toast('Copia non riuscita, riprova',getVar('--red')); }
 }
 function askInfo(t,x){
   const m=$('#special');
