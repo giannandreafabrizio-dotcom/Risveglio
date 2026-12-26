@@ -560,3 +560,10 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - Traguardi: colonna `target` in `dungeon_steps`. La tappa si può superare solo quando i paesi visitati arrivano al numero. Decisi: 20, 35 e Boss a 50 paesi.
 - Giorni minimi dei viaggi sognati in `DG_METE`, usati da "Trova i giorni per un viaggio".
 - Gesti del globo come in Mappe di Apple (v4.6): il punto resta sotto il dito, inerzia, pizzico sul punto toccato, rotazione con due dita e bussola, doppio tocco, tocco con due dita, tocca-tocca-trascina; sul Mac trackpad.
+
+### Boss (v4.7, 26 dicembre 2026)
+
+- Cinque Boss originali, immagini create da Fabrizio con Gemini, in `boss/` (`<codice>.jpg` 864x1536 e `<codice>-ombra.jpg` per la sagoma). Nomi, colori e posizione degli occhi in `DG_BOSSI`.
+- Sigillato (sagoma e "???") finché mancano tappe; appare quando si supera l'ultima tappa prima del Boss (`dgApparso`), con l'evocazione a tutto schermo (`dgEvoca`, scena WebGL2 in `boss.js`, sorgente `sorgenti/boss.glsl`). Senza WebGL2 resta l'immagine ferma.
+- Si può battere solo dopo che è apparso. Vinto, diventa la carta col ritratto nell'esercito.
+- Per un Boss nuovo: due immagini con il cerchio nello stesso punto, più una riga in `DG_BOSSI`. Senza riga il Dungeon funziona come prima.

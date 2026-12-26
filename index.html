@@ -368,6 +368,16 @@ html.desk .dg2 .dgh:first-child{margin-top:0}html.desk .shs{grid-template-column
 .wct{display:grid;grid-template-columns:108px 1fr 74px;gap:10px;align-items:center;padding:6px 0;font-size:16px;font-weight:600}.wct b{text-align:right}
 .plg{display:flex;flex-wrap:wrap;gap:8px}.plg button{border:1px solid var(--gold);background:rgba(255,198,99,.1);color:var(--text);font-size:16px;font-weight:700;padding:0 14px;min-height:44px}.plg .on{background:var(--gold);color:#05070F}
 .glb{position:absolute;left:0;bottom:6px;width:44px;height:44px;padding:0;border:1px solid #2F4A7C;border-radius:50%;background:rgba(6,11,23,.85)}.glb[hidden]{display:none}.glb svg{display:block;width:100%;height:100%}
+
+/* ---- v4.7: Boss ---- */
+#dgEv{position:fixed;inset:0;z-index:80;background:#000;display:none;flex-direction:column;align-items:center;padding:env(safe-area-inset-top) 16px calc(14px + env(safe-area-inset-bottom));overflow:hidden}#dgEv.on{display:flex}
+.evs{position:relative;flex:1 1 0;min-height:0;width:100%}.evs canvas,.evs img{position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;aspect-ratio:9/16;max-width:none}
+.eva{position:absolute;top:12px;left:0;right:0;text-align:center}.eva small{display:block;font-size:15px;font-weight:600;color:#A9B3CE}.eva b{font-size:26px;font-weight:700;color:var(--c);text-shadow:0 0 18px var(--c),0 0 4px #000}
+.evt{width:100%;max-width:460px;text-align:center;flex:0 0 auto}.evt h3{margin:0;font-size:31px;line-height:1.05;color:var(--c)}.evt p{margin:4px 0 0;font-size:16px;font-weight:600;line-height:1.3;color:#B4BEDA}.evt em{font-style:normal;color:var(--gold)}
+.evi{opacity:0;transform:translateY(12px)}.si .evi{opacity:1;transform:none;transition:opacity .7s,transform .7s}#dgEv:not(.si) .evt{pointer-events:none}
+.bs{position:relative;display:block;width:100%;padding:0;margin-top:18px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);background:#000;color:var(--text);text-align:left;overflow:hidden}.bs i{display:block;height:300px;background:#000 center/cover no-repeat}
+.bs div{position:absolute;left:0;right:0;bottom:0;padding:44px 16px 13px;background:linear-gradient(transparent,#000 72%)}.bs span{font-size:15px;font-weight:700;color:var(--c)}.bs b{display:block;font-size:24px;line-height:1.15}.bs small{font-size:15px;font-weight:600;color:var(--dim)}
+.sh .rit{display:block;padding:0;aspect-ratio:1/1.1;background-size:178%;background-repeat:no-repeat}.ritg{width:150px;height:150px;margin:0 auto 12px;border:1px solid var(--c);background-size:210%;background-repeat:no-repeat}
 </style>
 </head>
 <body>
@@ -414,7 +424,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "4.6";
+const APP_VERSION = "4.7";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -1416,11 +1426,11 @@ function dgOne(d){
   const nx=d.status==='completato'?`<div class="nx"><span>Dungeon completato</span><b>${esc(d.boss_title)}</b></div>`
     :!open?`<div class="nx"><span>In attesa</span><b>${esc(d.wait_note||'Non ancora aperto')}</b><button class="dgb" data-action="dgseason">Cambia i Dungeon aperti</button></div>`
     :n&&n.target?`<div class="nx"><span>${n.is_boss?'Boss finale':'Prossimo traguardo'}</span><b>${esc(n.title)}</b><p>${dgN()>=n.target?'Ci sei arrivato!':`Sei a ${dgN()}. ${n.target-dgN()===1?'Ne manca 1':'Ne mancano '+(n.target-dgN())}`}</p><div class="nxb"><u style="width:${Math.min(100,dgN()/n.target*100)}%"></u></div>${n.note&&!(n.due&&n.due<localDate(profile.timezone))?`<p style="margin-top:10px;color:var(--text)">${esc(n.note)}</p>`:''}
-      ${dgN()>=n.target?`<button class="dgb pi" data-action="dgdone" data-id="${n.id}">${n.is_boss?'Boss sconfitto':'Tappa superata'}</button>`:''}<button class="dgb" data-action="dgfin">Trova i giorni per un viaggio</button></div>`
+      ${dgN()>=n.target&&(!n.is_boss||dgApparso(d))?`<button class="dgb pi" data-action="dgdone" data-id="${n.id}">${n.is_boss?'Boss sconfitto':'Tappa superata'}</button>`:''}<button class="dgb" data-action="dgfin">Trova i giorni per un viaggio</button></div>`
     :n?`<div class="nx"><span>${n.is_boss?'Boss finale':'Prossimo passo'}</span><b>${esc(n.title)}</b><p>${[n.due?(n.due<localDate(profile.timezone)?'Era per il ':'Entro il ')+dgDate(n.due):'',esc(n.note||'')].filter(Boolean).join('. ')}</p>
       <button class="dgb pi" data-action="dgdone" data-id="${n.id}">${n.is_boss?'Boss sconfitto':'Tappa superata'}</button>${viaggi?'<button class="dgb" data-action="dgfin">Trova la finestra</button>':''}</div>`:'';
   const tappe=`<div class="dgh">Tappe<small>${ok} su ${st.length}</small></div><ul class="steps">${st.map((s,i)=>`<li class="${s.done_at?'ok':s===n&&open?'now':''}${s.is_boss?' boss':''}"><i>${s.done_at?'✓':s.is_boss?'B':i+1}</i><button data-action="${s.done_at?'dgomb':'dgedit'}" data-id="${s.id}">${s.is_boss?'Boss: ':''}${esc(s.title)}${s.done_at||s.is_boss||s.days||s.note||s.target?`<small>${s.done_at?dgDate(s.done_at):[s.days?(s.is_boss?'almeno ':'')+s.days+' giorni':'',s.target?'':esc(s.note||''),s.target?'+'+(s.is_boss?DG_BOSS:DG_XP)+' XP':'',s.is_boss?'titolo: '+esc(d.boss_title):''].filter(Boolean).join(' · ')}</small>`:''}</button></li>`).join('')}</ul>
-    ${d.status==='completato'?'':'<button class="dgb" data-action="dgnew">+ Aggiungi una tappa</button>'}${viaggi?dgPosti():''}`;
+    ${d.status==='completato'?'':'<button class="dgb" data-action="dgnew">+ Aggiungi una tappa</button>'}${dgBossHtml(d)}${viaggi?dgPosti():''}`;
   const testa=viaggi?dgMapHtml():`<div style="display:flex;gap:16px;align-items:center;margin-bottom:16px">${gate(d,112)}<div><div style="font-size:17px;font-weight:700;color:${c}">Grado ${esc(d.grade)}</div><div style="font-size:20px;font-weight:700">${ok} tappe su ${st.length}</div><div style="font-size:16px;font-weight:600;color:var(--dim);line-height:1.3">${esc(d.wish)}</div></div></div>`;
   return `<div style="--c:${c}">`+dgTop(d.name,'Dungeon','list')+`<div class="dg2${viaggi?' w':''}"><div>${testa}${viaggi?'':nx}</div><div>${viaggi?`<div class="dgnx">${nx}</div>`:''}${tappe}</div></div></div>`;
 }
@@ -1528,17 +1538,44 @@ function dgArmy(){
   const o=dgOpen().map(d=>[d,dgNext(d)]).filter(x=>x[1]);
   return dgTop('Il mio esercito','Dungeon','list')+(t.length?`<div class="titoli">${t.map(d=>`<div>${esc(d.boss_title)}<small>${esc(d.name)}</small></div>`).join('')}</div>`:'')
     +`<div style="font-size:17px;font-weight:600;color:var(--dim);margin-bottom:14px">${l.length?(l.length===1?'1 Ombra':l.length+' Ombre')+'. Tocca una carta per aprire il ricordo.':'Ogni tappa superata diventa un\'Ombra. La prima ti aspetta.'}</div>
-    <div class="shs">${l.map(s=>{ const d=dgOf(s.dungeon_id), c=s.is_boss?'#FFC663':dgCol(d); return `<button class="sh" data-action="dgomb" data-id="${s.id}" style="--c:${c}">${dgFig(c)}<div><b>${esc(s.title)}</b><small>${dgDate(s.done_at)}</small>${s.phrase?`<p>“${esc(s.phrase)}”</p>`:''}</div></button>`; }).join('')}
+    <div class="shs">${l.map(s=>{ const d=dgOf(s.dungeon_id), c=s.is_boss?'#FFC663':dgCol(d); return `<button class="sh" data-action="dgomb" data-id="${s.id}" style="--c:${c}">${s.is_boss&&dgBs(d)?`<span class="rit" style="${dgVolto(dgBs(d),d.code)}"></span>`:dgFig(c)}<div><b>${s.is_boss&&dgBs(d)?dgBs(d).b:esc(s.title)}</b><small>${s.is_boss&&dgBs(d)?esc(d.boss_title)+'<br>':''}${dgDate(s.done_at)}</small>${s.phrase?`<p>“${esc(s.phrase)}”</p>`:''}</div></button>`; }).join('')}
     ${o.map(([d,n])=>`<div class="sh no">${dgFig('#56637F')}<div><b>Prossima Ombra</b><small>${esc(n.title)}</small></div></div>`).join('')}</div>`; }
 async function dgOmbra(id){ const s=dgSteps.find(x=>x.id===id); if(!s) return; const d=dgOf(s.dungeon_id), c=dgCol(d);
   let url=''; if(s.photo_path){ const {data}=await sb.storage.from(PHOTO_BUCKET).createSignedUrl(s.photo_path,3600); url=(data&&data.signedUrl)||''; }
-  dgModal(`${url?`<img class="dgfoto" src="${esc(url)}" alt="La foto di questa tappa">`:gate(d,110)}<h3 style="margin-top:12px">${esc(s.title)}</h3><p>${esc(d.name)} · ${dgDate(s.done_at)}${s.phrase?`<br><span style="color:var(--text)">“${esc(s.phrase)}”</span>`:''}</p>
+  dgModal(`${url?`<img class="dgfoto" src="${esc(url)}" alt="La foto di questa tappa">`:s.is_boss&&dgBs(d)?`<div class="ritg" style="${dgVolto(dgBs(d),d.code,2.1,1,.42)}"></div>`:gate(d,110)}<h3 style="margin-top:12px">${esc(s.title)}</h3><p>${esc(d.name)} · ${dgDate(s.done_at)}${s.phrase?`<br><span style="color:var(--text)">“${esc(s.phrase)}”</span>`:''}</p>
     <button class="dgb pi" data-action="dgdone" data-id="${s.id}">Cambia foto o frase</button><button class="dgb" data-action="dgundo" data-id="${s.id}" style="--c:var(--red)">Non è ancora superata</button>${dgX}`,c); }
+
+/* ---------- Boss (v4.7): immagini in boss/, scena in boss.js. e = occhi nell'immagine 756x1344, a = quanto si muovono le fiamme ---------- */
+const DG_BOSSI={pia:{c:'#B57CFF',b:'Il Maestro Muto',e:[358,204,401,203],a:1},esp:{c:'#4FD8FF',b:'Il Navigatore',e:[341,267,376,268],a:1},mar:{c:'#3DF5A0',b:'Il Messaggero',e:[455,297,497,297],a:.8},
+  bas:{c:'#FFB845',b:'Il Castellano',e:[354,229,399,228],a:.45},vet:{c:'#FF4D55',b:'Il Sovrano del Gelo',e:[357,283,398,282],a:.8}};
+const dgBs=d=>DG_BOSSI[d.code], dgBossStep=d=>dgStepsOf(d.id).find(s=>s.is_boss);
+const dgApparso=d=>{ const n=dgNext(d), b=dgBossStep(d); return !!b&&(d.status==='completato'||!!n&&n.is_boss&&d.status==='aperto'&&dgStepsOf(d.id).length>1); };   // tutte le altre tappe superate
+const dgBattibile=s=>!s.target||dgN()>=s.target;
+/* ritaglio sul volto: s = ingrandimento, r = altezza/larghezza del riquadro, y = dove stanno gli occhi */
+const dgVolto=(B,k,s=1.78,r=1.1,y=.4)=>{ const px=(B.e[0]+B.e[2])/2*s, py=(B.e[1]+B.e[3])/2*s, f=(v,m)=>Math.max(0,Math.min(100,v/m*100)); return `background-image:url(boss/${k}.jpg);background-position:${f(px-378,756*s-756)}% ${f(py-y*r*756,1344*s-r*756)}%`; };
+function dgBossHtml(d){ const s=dgBossStep(d), B=dgBs(d); if(!s||!B) return '';
+  if(dgApparso(d)) return `<button class="bs" style="--c:${B.c}" data-action="dgevoca" data-id="${d.id}"><i style="background-image:url(boss/${d.code}.jpg);background-position:50% ${d.code==='pia'||d.code==='bas'?10:17}%"></i><div><span>${d.status==='completato'?'Boss sconfitto':'Il Boss è apparso'}</span><b>${B.b}</b><small>Tocca per rivedere l'evocazione</small></div></button>`;
+  const m=dgStepsOf(d.id).filter(x=>!x.is_boss&&!x.done_at).length;
+  return `<div class="bs" style="--c:${B.c}"><i style="background-image:url(boss/${d.code}-ombra.jpg);background-position:50% 0"></i><div><span>Boss sigillato</span><b>???</b><small>${m?`Si rivela dopo ${m===1?'un\'altra tappa':'altre '+m+' tappe'}`:'Si rivela quando apri il Dungeon'}</small></div></div>`; }
+let dgScena=null, dgBossP=null;
+const dgBossJs=()=>dgBossP||(dgBossP=new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='boss.js?v='+APP_VERSION; s.onload=ok; s.onerror=()=>{ dgBossP=null; s.remove(); no(); }; document.head.append(s); }));
+function dgEvocaChiudi(){ const o=$('#dgEv'); if(dgScena){ dgScena.stop(); dgScena=null; } if(o){ o.classList.remove('on','si'); o.innerHTML=''; } document.body.style.overflow=''; }
+async function dgEvoca(id,nuovo){ const d=dgOf(id), B=d&&dgBs(d), s=d&&dgBossStep(d); if(!B||!s) return;
+  dgEvocaChiudi(); let o=$('#dgEv'); if(!o){ o=document.createElement('div'); o.id='dgEv'; o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); document.body.append(o);
+    o.addEventListener('click',e=>{ const b=e.target.closest('[data-ev]'); if(!b) return; const k=b.dataset.ev, i=b.dataset.id; dgEvocaChiudi(); if(k==='batti') dgDone(i); }); }
+  const vinto=!!s.done_at, puo=!vinto&&!nuovo&&dgBattibile(s);
+  o.style.setProperty('--c',B.c); o.innerHTML=`<div class="evs"><canvas role="img" aria-label="${B.b} emerge dal cerchio"></canvas><div class="eva evi"><small>${esc(d.name)}, grado ${esc(d.grade)}</small><b>${vinto?'BOSS SCONFITTO':'IL BOSS È APPARSO'}</b></div></div>
+    <div class="evt evi"><h3>${B.b}</h3><p>${vinto?'Ora combatte nel tuo esercito':`Per batterlo: ${esc(s.title)}<br>In palio: +${DG_BOSS} XP e <em>${esc(d.boss_title)}</em>`}</p>
+    ${puo?`<button class="dgb pi" data-ev="batti" data-id="${s.id}">Boss sconfitto</button>`:''}<button class="dgb${puo?'':' pi'}" data-ev="chiudi">${nuovo?'Accetta la sfida':'Chiudi'}</button></div>`;
+  o.classList.add('on'); document.body.style.overflow='hidden'; const cv=o.querySelector('canvas');
+  try{ await dgBossJs(); const sc=await evocaBoss(cv,{img:`boss/${d.code}.jpg`,c:B.c,e:B.e,a:B.a,onLuce:sfxLevel,onFine:()=>o.classList.add('si')}); if(!cv.isConnected){ sc.stop(); return; } dgScena=sc; }
+  catch(e){ console.error('evocazione',e); if(!cv.isConnected) return; const im=new Image(); im.src=`boss/${d.code}.jpg`; im.alt=B.b; im.onerror=()=>im.remove(); cv.replaceWith(im); o.classList.add('si'); } }   // senza grafica 3D resta l'immagine ferma
 
 /* ---------- superare una tappa ---------- */
 function dgDone(id){ const s=dgSteps.find(x=>x.id===id); if(!s) return; const d=dgOf(s.dungeon_id); dgFile=null;
   if(!s.done_at&&s.target&&dgN()<s.target){ toast('Sei a '+dgN()+' su '+s.target,getVar('--red')); return; }
-  dgModal(`${gate(d,s.done_at?80:120)}<h3>${s.done_at?'Il ricordo':s.is_boss?'Boss sconfitto':'Tappa superata'}</h3><p>${esc(s.title)}${s.done_at?'':'.<br>+'+(s.is_boss?DG_BOSS:DG_XP)+' XP e una nuova Ombra.'}</p>
+  if(!s.done_at&&s.is_boss&&dgBs(d)&&!dgApparso(d)){ toast('Il Boss è ancora sigillato',getVar('--red')); return; }
+  dgModal(`${s.is_boss&&dgBs(d)?`<div class="ritg" style="${dgVolto(dgBs(d),d.code,2.1,1,.42)}"></div>`:gate(d,s.done_at?80:120)}<h3>${s.done_at?'Il ricordo':s.is_boss?'Boss sconfitto':'Tappa superata'}</h3><p>${esc(s.title)}${s.done_at?'':'.<br>+'+(s.is_boss?DG_BOSS:DG_XP)+' XP e una nuova Ombra.'}</p>
     <label class="ph" id="dgPh"><span>${s.photo_path?'Cambia la foto':'+ Aggiungi una foto'}</span><input type="file" id="dgIn" accept="image/*" style="display:none"></label>
     <div class="dgf"><textarea id="dgFr" rows="2" maxlength="300" placeholder="Una frase per ricordartela" aria-label="Una frase per ricordartela">${esc(s.phrase||'')}</textarea></div>
     <button class="dgb pi" style="margin-top:0" data-action="dgsave" data-id="${s.id}">${s.done_at?'Salva':'Aggiungi all’esercito'}</button>${dgX}`,dgCol(d)); }
@@ -1578,12 +1615,12 @@ async function dgSave(id,btn){
     if(path&&s.photo_path) await sb.storage.from(PHOTO_BUCKET).remove([s.photo_path]);
     await loadDung(); dgWait=false; dgFile=null; dgClose(); render();
     if(!nuova){ toast('Ricordo salvato',getVar('--green')); return; }
-    if(s.is_boss){ sfxLevel(); dgBoss(dgOf(d.id)); } else { sfxCombo(); toast('+'+xp+' XP · Nuova Ombra',dgCol(d)); dgThen(); }
+    if(s.is_boss){ sfxLevel(); dgBoss(dgOf(d.id)); } else { sfxCombo(); toast('+'+xp+' XP · Nuova Ombra',dgCol(d)); dgThen(); const g=dgOf(d.id); if(dgBs(g)&&dgApparso(g)) dgEvoca(g.id,true); }
   }catch(e){ console.error(e); stop('Qualcosa non è andato, riprova'); }
 }
 let dgAfter=null;
 const dgThen=()=>{ const f=dgAfter; dgAfter=null; if(f) f(); };
-const dgBoss=d=>dgModal(`${gate(d,160)}<div style="font-size:17px;font-weight:700;color:${dgCol(d)}">Dungeon di grado ${esc(d.grade)} completato</div><h3 style="font-size:30px;margin-top:4px">${esc(d.name)}</h3><p>+${DG_BOSS} XP. Nuovo titolo:<br><b style="font-size:22px;color:var(--gold)">${esc(d.boss_title)}</b></p><div class="fr" style="border-color:var(--gold);color:#FFE3AE">✓ ${esc(d.wish)}</div><button class="dgb pi" data-action="dglight">Accendi la riga</button>`,dgCol(d));
+const dgBoss=d=>dgModal(`${dgBs(d)?`<div class="ritg" style="${dgVolto(dgBs(d),d.code,2.1,1,.42)}"></div>`:gate(d,160)}<div style="font-size:17px;font-weight:700;color:${dgCol(d)}">Dungeon di grado ${esc(d.grade)} completato</div><h3 style="font-size:30px;margin-top:4px">${esc(d.name)}</h3><p>+${DG_BOSS} XP. Nuovo titolo:<br><b style="font-size:22px;color:var(--gold)">${esc(d.boss_title)}</b></p><div class="fr" style="border-color:var(--gold);color:#FFE3AE">✓ ${esc(d.wish)}</div><button class="dgb pi" data-action="dglight">Accendi la riga</button>`,dgCol(d));
 async function dgUndo(id){ const s=dgSteps.find(x=>x.id===id); if(!s) return; const xp=s.is_boss?DG_BOSS:DG_XP;
   if(!await askConfirm('Riportare indietro la tappa?','L\'Ombra torna in attesa e si tolgono '+xp+' XP. Foto e frase restano.','RIPORTA INDIETRO')) return;
   const {data,error}=await sb.from('dungeon_steps').update({done_at:null}).eq('id',id).not('done_at','is',null).select();
@@ -1600,7 +1637,7 @@ function dgForm(id){ const s=id?dgSteps.find(x=>x.id===id):null, d=dgOf(s?s.dung
   dgModal(`<div class="dgf"><h3 style="margin-bottom:14px">${s?(s.is_boss?'Boss finale':'Cambia la tappa'):'Nuova tappa'}</h3><label for="dfT">Cosa devi fare</label><input id="dfT" maxlength="160" value="${esc(s?s.title:'')}" autocomplete="off">
     <label for="dfN">Nota</label><input id="dfN" maxlength="400" value="${esc((s&&s.note)||'')}" placeholder="Facoltativa" autocomplete="off"><label for="dfD">Entro il</label><input id="dfD" type="date" value="${(s&&s.due)||''}"></div>
     <button class="dgb pi" style="margin-top:0" data-action="dgput" data-id="${id||''}">Salva</button>
-    ${s&&!(s.target&&dgN()<s.target)?`<button class="dgb" data-action="dgdone" data-id="${id}">${s.is_boss?'Boss sconfitto':'Tappa superata'}</button>`:''}
+    ${s&&!(s.target&&dgN()<s.target)&&!(s.is_boss&&dgBs(d)&&!dgApparso(d))?`<button class="dgb" data-action="dgdone" data-id="${id}">${s.is_boss?'Boss sconfitto':'Tappa superata'}</button>`:''}
     ${s&&!s.is_boss?`<div class="grid2"><button class="dgb" data-action="dgmove" data-id="${id}" data-d="-1" ${i<=0||l[i-1].done_at?'disabled style="opacity:.35"':''}>Prima</button><button class="dgb" data-action="dgmove" data-id="${id}" data-d="1" ${i===l.length-1?'disabled style="opacity:.35"':''}>Dopo</button></div>
     <button class="dgb" data-action="dgdel" data-id="${id}" style="--c:var(--red)">Elimina</button>`:''}${dgX}`,c); }
 async function dgPut(id){ const title=$('#dfT').value.trim(); if(!title){ toast('Scrivi cosa devi fare',getVar('--red')); return; }
@@ -1637,6 +1674,7 @@ function dgAct(el){ const a=el.dataset.action, id=el.dataset.id, su=()=>{ render
   else if(a==='dgferie'){ dgF=+el.dataset.n; render(); }
   else if(a==='dgwin') dgWin(el.dataset.a,el.dataset.b);
   else if(a==='dgmap'){ dgMap=el.dataset.v; render(); }
+  else if(a==='dgevoca') dgEvoca(id);
   else if(a==='dgzoom'){ if(dgGlobo) dgGlobo.zoom(+el.dataset.k); }
   else if(a==='dgfly'){ if(dgMap!=='globo'){ dgMap='globo'; render(); } dgFly(el.dataset.c); const g=$('.glw'); if(g) g.scrollIntoView({block:'center',behavior:'smooth'}); }
   else if(a==='dgplace') plModal();
