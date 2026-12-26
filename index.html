@@ -293,7 +293,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "4.1";
+const APP_VERSION = "4.2";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -2102,12 +2102,42 @@ function parseAppt(txt,today){
 }
 
 /* ---------- nuovo / modifica ---------- */
+/* v4.2: visite dei pazienti. Il titolo resta "Controllo Nome Cognome", lo legge sincro.ts */
+const AP_VIS={controllo:{n:'Controllo',dur:'30'},prima:{n:'Prima visita',dur:'60'}};
+const visTipo = t => /prima visita/i.test(t) ? 'prima' : /controll[oi]/i.test(t) ? 'controllo' : '';
+const visNome = t => t.replace(/prima visita|controll[oi]/i,'').replace(/^[\s,:.-]+|[\s,:.-]+$/g,'');
+const visTitolo = () => (AP_VIS[ap.vis].n+' '+ap.paz.replace(/\s+/g,' ').trim()).trim();
+function pazienti(){                                  // nomi gia' usati, i piu' recenti per primi
+  const visti=new Map();
+  [...appts].sort((a,b)=>b.day.localeCompare(a.day)).forEach(a=>{
+    if(a.kind!=='lavoro'||!visTipo(a.title)) return;
+    const n=visNome(a.title).replace(/\s+/g,' '); if(n&&!visti.has(n.toLowerCase())) visti.set(n.toLowerCase(),n);
+  });
+  return [...visti.values()];
+}
+function pazHtml(){
+  const q=ap.paz.trim().toLowerCase();
+  return pazienti().filter(n=>n.toLowerCase()!==q && (!q||n.toLowerCase().split(' ').some(w=>w.startsWith(q))||n.toLowerCase().startsWith(q))).slice(0,q?6:4)
+    .map(n=>`<button type="button" class="apalt" data-action="appaz" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+}
+function visChips(){
+  return Object.keys(AP_VIS).map(k=>`<button type="button" data-action="apvis" data-v="${k}" aria-pressed="${ap.vis===k}" class="apchip${ap.vis===k?' on':''}">${AP_VIS[k].n}</button>`).join('');
+}
+function setVis(v){                                   // ritocco sullo stesso pulsante = torna all'appuntamento normale
+  if(ap.vis===v){ ap.vis=''; ap.title=ap.paz; }
+  else{
+    if(!ap.vis) ap.paz=visTipo(ap.title)?visNome(ap.title):ap.paz;
+    ap.vis=v; ap.title=visTitolo(); ap.kind='lavoro'; ap.kindSet=true; ap.dur=AP_VIS[v].dur; ap.durSet=true;
+  }
+  render(); if(ap.vis&&!ap.paz){ const i=$('#apPaz'); if(i) i.focus(); }
+}
 function openAppt(id){
   const a=id?appts.find(x=>x.id===id):null;
   if(a && a.source!=='risveglio'){ toast('Si modifica da '+a.source,getVar('--gold')); return; }
   ap = a ? {id:a.id,phrase:'',title:a.title,day:a.day,time:hhmm(a.at_time),kind:a.kind,remind:a.remind,note:a.note||'',kindSet:true,remSet:true,dur:String(durOf(a)),durSet:a.minutes!=null,off:isOff(a)}
          : {id:null,phrase:'',title:'',day:agDay||localDate(profile.timezone),time:'',kind:'personale',remind:'none',note:'',kindSet:false,remSet:false,dur:'0',durSet:false};
   ap.baseDay=ap.wasDay=ap.day;
+  ap.vis=a&&a.kind==='lavoro'?visTipo(a.title):''; ap.paz=ap.vis?visNome(a.title):'';
   tab='appt'; render(); window.scrollTo(0,0);
   if(!a){ const i=$('#apPhrase'); if(i) i.focus(); }
 }
@@ -2137,10 +2167,14 @@ function apWarnHtml(){
 function viewAppt(){
   return `<div class="row mb14"><div class="hi" style="font-size:24px">${ap.id?'Modifica':'Nuovo appuntamento'}</div>
       <button data-action="apcancel" style="background:none;border:none;color:var(--dim);font-size:16px;padding:0 4px">Indietro</button></div>
-    ${ap.id?'':`<label class="aplab" for="apPhrase">Scrivilo come viene</label>
+    <div class="aplab">Visita di un paziente</div><div class="apchips" style="grid-template-columns:repeat(2,minmax(0,1fr))">${visChips()}</div>
+    ${ap.vis?`<label class="aplab" for="apPaz">Nome e cognome</label>
+    <input id="apPaz" class="apin" style="border-color:var(--glow);font-size:19px!important" value="${esc(ap.paz)}" maxlength="180" autocomplete="off" autocapitalize="words">
+    <div id="apPazList" class="grid2" style="margin:-4px 0 14px">${pazHtml()}</div>`:''}
+    ${ap.id||ap.vis?'':`<label class="aplab" for="apPhrase">Scrivilo come viene</label>
     <input id="apPhrase" class="apin" style="border-color:var(--glow);font-size:19px!important" value="${esc(ap.phrase)}" placeholder="Dentista martedì alle 16" autocomplete="off" enterkeyhint="done">`}
-    <label class="aplab" for="apTitle">Titolo</label>
-    <input id="apTitle" class="apin" value="${esc(ap.title)}" maxlength="200" autocomplete="off">
+    ${ap.vis?'':`<label class="aplab" for="apTitle">Titolo</label>
+    <input id="apTitle" class="apin" value="${esc(ap.title)}" maxlength="200" autocomplete="off">`}
     <div class="grid2">
       <div style="min-width:0"><label class="aplab" for="apDay">Giorno</label><input id="apDay" class="apin" type="date" value="${ap.day||''}"></div>
       <div style="min-width:0"><label class="aplab" for="apTime">Ora</label><input id="apTime" class="apin" type="time" value="${ap.time}"></div>
@@ -2172,7 +2206,8 @@ function apRefresh(skip){
 function apInput(e){
   if(tab!=='appt'||!ap) return;
   const id='#'+e.target.id;
-  if(id==='#apPhrase'){
+  if(id==='#apPaz'){ ap.paz=e.target.value; ap.title=visTitolo(); $('#apPazList').innerHTML=pazHtml(); }
+  else if(id==='#apPhrase'){
     ap.phrase=e.target.value;
     const r=parseAppt(ap.phrase,localDate(profile.timezone));
     ap.title=r.title; ap.day=r.day||ap.baseDay; ap.time=r.time||''; if(!ap.kindSet) ap.kind=r.kind;
@@ -2201,6 +2236,7 @@ async function apPatch(patch,msg){
 }
 async function saveAppt(btn){
   const title=(ap.title||'').trim();
+  if(ap.vis&&!ap.paz.trim()){ toast('Scrivi nome e cognome',getVar('--red')); return; }
   if(!title){ toast('Scrivi il titolo',getVar('--red')); return; }
   if(!ap.day){ toast('Scegli il giorno',getVar('--red')); return; }
   btn.disabled=true;
@@ -2645,6 +2681,8 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='apset'){ ap[el.dataset.f]=el.dataset.v; if(el.dataset.f==='kind') ap.kindSet=true; if(el.dataset.f==='remind') ap.remSet=true; if(el.dataset.f==='dur') ap.durSet=true; apRefresh(); }
   else if(a==='aptime'){ ap.time=el.dataset.t; apRefresh(); }
   else if(a==='apday'){ ap.day=ap.baseDay=el.dataset.day; apRefresh(); }
+  else if(a==='apvis') setVis(el.dataset.v);
+  else if(a==='appaz'){ ap.paz=el.dataset.n; ap.title=visTitolo(); $('#apPaz').value=ap.paz; $('#apPazList').innerHTML=pazHtml(); apRefresh(); }
   else if(a==='apsave') saveAppt(el);
   else if(a==='apdel'){ const id=ap.id; ap=null; tab='cal'; swipeDelete('appt',id); }
   else if(a==='mprev'){ calMonth.m--; if(calMonth.m<0){calMonth.m=11;calMonth.y--;} render(); }

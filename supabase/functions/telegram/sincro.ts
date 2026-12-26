@@ -23,12 +23,14 @@ export function syncMsg(now: number, list: Visita[]): Msg {
   const from = syncRange(now)[0], mese = M[+from.slice(5, 7) - 1];
   const ok = list.filter((v) => v.status !== "annullato"), c = ok.filter(isContr), p1 = ok.filter(isPrima);
   const no = list.filter((v) => v.status === "annullato" && (isContr(v) || isPrima(v)));
+  const boh = ok.filter((v) => !isPrima(v) && !isContr(v)); // impegni di lavoro senza tipo: non contati
   const p = [`<b>Visite di ${mese}</b>`];
   if (c.length) p.push("", `<b>Controlli: ${c.length}, ${c.length * CONTROLLO} €</b>`, ...c.map(riga));
   if (p1.length) p.push("", `<b>Prime visite: ${p1.length}, ${p1.length * PRIMA} €</b>`, ...p1.map(riga));
   if (no.length) p.push("", `<b>Annullate, non contate: ${no.length}</b>`, ...no.map(riga));
   if (c.length + p1.length) p.push("", `<b>Totale previsto: ${c.length * CONTROLLO + p1.length * PRIMA} €</b>`);
-  else p.push("In Risveglio non risultano visite.");
+  else if (!boh.length) p.push("In Risveglio non risultano visite.");
+  if (boh.length) p.push("", `<b>Da controllare: ${boh.length}</b>`, "Senza \"controllo\" o \"prima visita\", non contate:", ...boh.map(riga));
   p.push("", "Confronta l'elenco con le entrate di Patrimonio. Poi scrivi a Claude: sincronizza NutriGest.");
   return { key: `sincro:${from.slice(0, 7)}`, text: p.join("\n") };
 }

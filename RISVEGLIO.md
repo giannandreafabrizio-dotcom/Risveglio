@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **3.5**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **4.2**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -394,6 +394,12 @@ L'icona non è più in base64: ora sono file veri (`icona.png`, `icona-512.png`)
 - Il messaggio mensile elenca nome, cognome e giorno di controlli e prime visite, e a parte le annullate.
 - Fabrizio registra ogni giorno le entrate in Patrimonio appena paga o riceve un pagamento: Patrimonio e' la fonte degli incassi. Risveglio non ci scrive.
 - Widget: misura piu' grande con prossimi impegni e quest su due colonne.
+
+### Visite dei pazienti (v4.2, 26 dicembre 2026)
+- In "Nuovo appuntamento" due pulsanti, `Controllo` e `Prima visita`, poi "Nome e cognome" con i nomi gia' usati. Il titolo resta "Controllo Nome Cognome", tipo Lavoro, durata 30 o 60 minuti.
+- Nomi completi, scritti come in Patrimonio.
+- Messaggio mensile: gli euro restano. Nuova lista "Da controllare" (impegni di tipo Lavoro senza "controllo" o "prima visita", non contati).
+- In Patrimonio, Entrate -> "Controllo visite": si incolla il messaggio e si confrontano i nomi con gli incassi. Il testo del messaggio e' letto da li': se cambia il formato in `sincro.ts`, va aggiornato anche `vcLeggi()` in Patrimonio.
 
 ### Prossimi lavori, in ordine
 1. ~~Login e protezione dei dati~~ ✅ (v3.1)
