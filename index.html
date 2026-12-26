@@ -248,6 +248,51 @@ body::before{content:"";position:fixed;left:0;right:0;top:-160px;height:140px;po
 .setrow.wu>b{color:var(--gold)}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---- v4.3: disposizione per computer (l'iPhone resta com'era) ---- */
+html.desk #app{max-width:none;margin:0 0 0 232px;padding:34px 40px 40px;min-height:100vh}
+html.desk #app::before{left:232px;max-width:none;margin:0}
+html.desk #screen{max-width:1180px;margin:0 auto;position:relative}
+html.desk #nav{top:0;bottom:0;right:auto;width:232px;height:auto;margin:0;max-width:none;flex-direction:column;
+  padding:28px 14px;gap:6px;border-top:none;border-right:1px solid var(--line)}
+html.desk #nav::before{content:"RISVEGLIO";font-family:var(--num);font-weight:800;letter-spacing:4px;font-size:17px;color:var(--glow);
+  text-shadow:0 0 16px var(--sys);padding:0 12px 24px}
+html.desk #nav button{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:14px;padding:12px 14px;border:1px solid transparent}
+html.desk #nav button:hover{color:var(--text);background:rgba(67,180,255,.06)}
+html.desk #nav button.on{color:var(--glow);border-color:var(--line);background:rgba(67,180,255,.1)}
+html.desk #nav button.on::before{top:9px;bottom:9px;left:-1px;width:2px;height:auto}
+html.desk #nav .ni{width:22px;text-align:center}
+html.desk #nav .nt{font-size:14px}
+html.desk .hi{font-size:30px}
+html.desk .cols{display:grid;gap:22px;align-items:start}
+html.desk .col{min-width:0}
+html.desk .col>*:last-child{margin-bottom:0}
+html.desk .c-home{grid-template-columns:360px minmax(0,1fr)}
+html.desk .c-half{grid-template-columns:repeat(2,minmax(0,1fr))}
+html.desk .c-wide{grid-template-columns:minmax(0,1fr) 340px}
+html.desk .c-cal{grid-template-columns:minmax(0,1fr) 400px}
+html.desk .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+html.desk .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
+html.desk .g3>.sw,html.desk .g3>.sw>.front,html.desk .g3 .panel{height:100%}
+html.desk .sw:not(.open)>.del{visibility:hidden}
+html.desk .btnfull{max-width:100%}
+html.desk .c-home .panel.q{min-height:66px}
+html.desk .scr-home .g2{gap:10px}
+html.desk .scr-status,html.desk .scr-appt{max-width:980px}
+html.desk .grid2.c4{grid-template-columns:repeat(3,minmax(0,1fr))}
+html.desk .c-cal .agcell{min-height:78px;font-size:17px}
+html.desk .c-cal .agcell i{width:8px;height:8px}
+html.desk .agnew{position:static;width:100%;margin-top:6px}
+html.desk #special{place-items:center}
+html.desk #special .box{border-bottom:1px solid var(--violet);max-width:520px;max-height:86vh;padding-bottom:6px}
+html.desk #special .box::before{display:none}
+html.desk #undo{left:auto;right:24px;bottom:24px;width:380px}
+html.desk #toast{left:calc(50% + 116px)}
+html.desk #rest{left:calc(50% + 116px)}
+html.desk .masonry{columns:3;column-gap:22px}
+html.desk .masonry .grp{break-inside:avoid;margin-bottom:14px}
+html.desk .masonry .grp>:first-child{margin:0 0 8px!important}
+html.desk .agnew{position:static!important;inset:auto;transform:none!important;margin:14px 0 0!important;width:100%!important;max-width:none!important}
 </style>
 </head>
 <body>
@@ -293,7 +338,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "4.2";
+const APP_VERSION = "4.3";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -1184,6 +1229,40 @@ function viewManageQuests(){
 }
 
 /* ---------- rendering ---------- */
+/* Disposizione per computer: solo schermi larghi con mouse. iPhone invariato. */
+const DESK=matchMedia('(min-width:1100px) and (hover:hover) and (pointer:fine)');
+function deskLayout(){
+  const on=DESK.matches, s=$('#screen'); document.documentElement.classList.toggle('desk',on);
+  s.className='scr-'+tab+(tab==='workout'?' w-'+wView:''); if(!on) return;
+  const kids=()=>[...s.children];
+  const box=(cls,els)=>{ const d=document.createElement('div'); d.className=cls; els.forEach(e=>d.appendChild(e)); return d; };
+  const cols=(cls,a,b)=>box('cols '+cls,[box('col',a),box('col',b)]);
+  const k=kids(); if(!k.length) return;
+  if(tab==='home'){ const i=k.findIndex(e=>e.textContent.includes('Quest Giornaliere')&&e.classList.contains('row'));
+    const q=k[i+1]; q.className='g2'; s.append(cols('c-home',k.slice(1,i),k.slice(i))); }
+  else if(tab==='status'&&k.length>5){ s.append(cols('c-half',k.slice(1,3),k.slice(3))); }
+  else if(tab==='reg'){ const groups=[], tail=[], intro=[]; let g=null;
+    k.slice(1).forEach(el=>{ if(el.matches('button')||tail.length){ tail.push(el); g=null; return; }
+      if(el.querySelector('.regin')||el.matches('.regrow')){ if(g) g.appendChild(el); else intro.push(el); return; }
+      if(el.classList.contains('lbl')||/^[^a-zA-Z]*[A-ZÀ-Ù]{4,}$/.test(el.textContent.trim())){ g=box('grp',[el]); groups.push(g); return; }
+      if(g&&el.querySelector('input')) g.appendChild(el); else intro.push(el); });
+    s.append(...intro,box('masonry',groups),...tail); }
+  else if(tab==='workout'&&wView==='list'){ const st=s.querySelector(':scope>.stack'); if(st) st.className='g3 mb16'; }
+  else if(tab==='workout'&&wView==='plan'){ const st=s.querySelector(':scope>.stack'); const rest=k.slice(k.indexOf(st)+1);
+    const ses=s.querySelector(':scope>.sesbar'); s.append(cols('c-wide',[st],[...(ses?[ses]:[]),...rest.filter(e=>e.textContent.trim())])); }
+  else if(tab==='workout'&&wView==='edit'){ const st=s.querySelector(':scope>.stack'); if(st) st.className='g2 mb16'; }
+  else if(tab==='workout'&&wView==='hist'){ const i=k.findIndex((e,n)=>n>0&&/SPOSTATI|spostati:/i.test(e.textContent)&&!e.querySelector('svg'));
+    if(i>1) s.append(cols('c-half',k.slice(i),k.slice(1,i))); }
+  else if(tab==='cal'){ const i=k.findIndex(e=>e.classList.contains('row')&&e.querySelector('[data-action=day]'));
+    k.filter(e=>e.getAttribute('style')==='height:76px').forEach(e=>e.remove()); if(i>0) s.append(cols('c-cal',k.slice(0,i),k.slice(i).filter(e=>e.getAttribute('style')!=='height:76px'))); }
+  else if(tab==='appt'){ const i=k.findIndex(e=>e.textContent==='Tipo'); if(i>0){ const h=k[0]; s.append(h,cols('c-half',k.slice(1,i),k.slice(i))); } }
+  else if(tab==='lib'){ const g=s.querySelector(':scope>.grid2'); if(g) g.classList.add('c4');
+    const i=k.findIndex(e=>e.textContent==='In lettura'); if(i>0) s.append(cols('c-home',k.slice(1,i+2),k.slice(i+2))); }
+  else if(tab==='me'){ const i=k.findIndex(e=>e.textContent==='Archivio Estetico'); if(i>0) s.append(cols('c-half',k.slice(2,i),k.slice(i))); }
+  else if(tab==='manage'){ const st=s.querySelector(':scope>.stack'); if(st) st.className='g2'; }
+}
+DESK.addEventListener('change',()=>{ if($('#nav').style.display!=='none' && $('#screen').className) render(); });
+
 function render(){
   const navTab = (tab==='status'||tab==='reg') ? 'home' : (tab==='manage' ? 'me' : tab==='appt' ? 'cal' : tab);
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===navTab));
@@ -1198,6 +1277,7 @@ function render(){
   else if(tab==='status') s.innerHTML=viewStatus();
   else if(tab==='reg') s.innerHTML=viewRegistro();
   if(tab==='status'||tab==='reg'||tab==='manage') window.scrollTo(0,0);
+  deskLayout();
   keepAwake(tab==='workout' && wView==='plan');       // v2.8: niente schermo che si spegne in palestra
 }
 
@@ -2814,7 +2894,7 @@ async function checkUpdate(){
    Il database risponde solo all'utente di Fabrizio (regole RLS). */
 function showLogin(msg){
   bootHide();
-  $('#nav').style.display='none'; $('#special').style.display='none';
+  $('#nav').style.display='none'; $('#special').style.display='none'; document.documentElement.classList.remove('desk');
   const inp='width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--glow);padding:12px;outline:none;margin-bottom:14px;border-radius:0';
   $('#screen').innerHTML=`<div class="lbl dim" style="margin-top:48px">System · Risveglio</div><div class="hi mb16">Identificati, Cacciatore</div>
     <form id="loginForm" class="panel" style="--pg:var(--sys)">

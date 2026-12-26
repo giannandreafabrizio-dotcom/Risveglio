@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **4.2**
+Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **4.3**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -532,3 +532,10 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - 10 ago 2026: **creata `shift_overrides`**, la tabella delle eccezioni ai turni che il codice cercava dal primo giorno e che non era mai esistita (404 a ogni apertura del calendario, in silenzio). Nessuna modifica al codice. Provata sull'iPhone: ferie e ripristino funzionano.
 - 10 ago 2026 (v2.9): **penalità che recuperano i giorni saltati** e **penalità proporzionale**, **icona del Monarca** sulla schermata Home. Pubblicata con commit `de410d6`, deploy riuscito. Roadmap punti 13 e 14 chiusi. Scoperti per strada: `shift_overrides` mancante nel database (404 a ogni apertura, poi creata lo stesso giorno) e Supabase senza backup automatici sul piano gratuito. I tre giorni arretrati (7-8-9 agosto) sono stati condonati su decisione di Fabrizio.
 - 6 ago 2026 (v2.5): **collegato il connettore Supabase a Claude** e fatta la diagnosi direttamente sul database. Scoperti 85 XP persi per il bug della copia in memoria in `commitXp`. Riscritta la gestione XP con `stateFromLedger` / `syncXpFromLedger`: il registro `xp_events` diventa l'unica fonte di verità. Profilo tornato da solo a 120 XP alla prima apertura. Pubblicata con commit `5fdc775`. Roadmap punto 9 chiuso.
+
+### Disposizione per computer (v4.3, 26 dicembre 2026)
+
+- Solo su schermi larghi almeno 1100 px con mouse (`hover` e puntatore fine). iPhone e finestre strette: invariati.
+- Menu a sinistra, schermate in 2 o 3 colonne, finestre al centro. Stesso stile.
+- `deskLayout()` in `index.html` sposta i blocchi in colonne dopo ogni `render()`; il CSS è tutto sotto `html.desk`. Se si cambia la struttura di una schermata, controllare anche lì.
+- Widget: in "Prossimi" prima visite e lavoro, poi il resto (funzione `widget`, versione 3).
