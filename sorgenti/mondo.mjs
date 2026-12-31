@@ -4,7 +4,7 @@ const {P,A}=D, LO=feature(D.lo,D.lo.objects.c).features, HI=feature(D.hi,D.hi.ob
 const SP={'X-BOB':[-151.7,-16.5],'X-DXB':[55.3,25.2]}, piccolo=c=>!SP[c]&&(A[c]||0)<.03, PIC=Object.keys(P).filter(piccolo);
 /* centro e raggio di ogni forma: si disegnano solo quelle in vista, cosi' il globo resta fluido anche ingrandito */
 for(const L of [LO,HI]) for(const f of L){ f.k=geoCentroid(f); f.r=0; const g=f.geometry.coordinates; for(const p of f.geometry.type==='Polygon'?[g]:g) for(const q of p[0]) f.r=Math.max(f.r,geoDistance(f.k,q)); }
-window.MONDO={make({has,nome,sogni,pick,strada}){
+window.MONDO={make({has,nome,sogni,pick,strada,zone,luoghi}){
   const box=document.createElement('div'), cv=document.createElement('canvas'), x=cv.getContext('2d'); box.style.cssText='position:relative;width:100%;height:100%'; box.append(cv);
   const bus=document.createElement('button'); bus.className='glb'; bus.hidden=true; bus.setAttribute('aria-label','Rimetti il nord in alto'); bus.innerHTML='<svg viewBox="-20 -20 40 40"><path d="M0-14L5 0H-5Z" fill="#FF5468"/><path d="M0 14L5 0H-5Z" fill="#E6F1FF"/></svg>'; box.append(bus);
   cv.className='gl'; cv.setAttribute('role','img'); cv.setAttribute('aria-label','Globo dei paesi visitati');
@@ -31,7 +31,7 @@ window.MONDO={make({has,nome,sogni,pick,strada}){
     pr.rotate(rot).scale(r).translate([c,c]); const path=geoPath(pr,x), cen=[-rot[0],-rot[1]], vis=Math.asin(Math.min(1,W*.72/r)), F=(busy&&z<2?LO:HI).filter(f=>geoDistance(f.k,cen)-f.r<vis);
     x.beginPath(); for(const f of F) if(!has(f.id)&&!dream.has(f.id)) path(f); x.fillStyle='#1B2C55'; x.fill(); x.lineWidth=.6; x.strokeStyle='#071024'; x.stroke();
     x.beginPath(); for(const f of F) if(dream.has(f.id)) path(f); x.fillStyle='#4A3D22'; x.fill(); x.strokeStyle='#FFC663'; x.lineWidth=1; x.stroke();
-    x.beginPath(); for(const f of F) if(has(f.id)) path(f); x.fillStyle='#8FF0FF'; x.shadowColor='#6FE9FF'; x.shadowBlur=busy?8:18; x.fill(); x.shadowBlur=0; x.strokeStyle='#1C7C9C'; x.lineWidth=.8; x.stroke();
+    x.beginPath(); for(const f of F) if(has(f.id)) path(f); if(zone){ x.fillStyle='#2A5A7C'; x.fill(); x.strokeStyle='#5FB9D6'; x.lineWidth=.8; x.stroke(); x.beginPath(); for(const f of zone()) if(geoDistance(f.k,[-rot[0],-rot[1]])<1.5) path(f); x.fillStyle='#8FF0FF'; x.shadowColor='#6FE9FF'; x.shadowBlur=busy?8:18; x.fill(); x.shadowBlur=0; for(const l of luoghi()){ if(geoDistance(l,[-rot[0],-rot[1]])>1.45) continue; const q=pr(l); if(q){ x.beginPath(); x.arc(q[0],q[1],3.2,0,7); x.fillStyle='#fff'; x.fill(); x.lineWidth=1.4; x.strokeStyle='#0B5C78'; x.stroke(); } } }else{ x.fillStyle='#8FF0FF'; x.shadowColor='#6FE9FF'; x.shadowBlur=busy?8:18; x.fill(); x.shadowBlur=0; x.strokeStyle='#1C7C9C'; x.lineWidth=.8; x.stroke(); }
     g=x.createRadialGradient(c-r*.35,c-r*.4,r*.2,c,c,r); g.addColorStop(0,'rgba(255,255,255,.07)'); g.addColorStop(.6,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,2,12,.6)'); x.beginPath(); x.arc(c,c,r,0,7); x.fillStyle=g; x.fill(); x.strokeStyle='#4B8BFF'; x.lineWidth=2; x.stroke();
     for(const v of PIC) if(has(v)) pin(v,'#D6FAFF'); for(const s in SP) if(sogni.includes(s)) pin(s,has(s)?'#D6FAFF':'#FFC663');
     if(strada) via(path);
@@ -101,4 +101,5 @@ window.MONDO={make({has,nome,sogni,pick,strada}){
   bus.addEventListener('click',()=>{ ferma(); nord(); });
   return {el:box, start(){ dirty=true; if(!on){ on=true; last=performance.now(); requestAnimationFrame(loop); } }, zoom:k=>zoomDolce(mid(),k), stato:()=>({z,rot,sel,vel}), punto:q=>{ sync(); return pr.invert(q); },
     vai(p,v){ ferma(); fly={g:rot[2],t:performance.now(),f:geoInterpolate([-rot[0],-rot[1]],p),z0:zr,z1:v}; dirty=true; },
+    ridisegna(){ dirty=true; },
     fly(c){ const p=SP[c]||P[c]; if(!p) return; ferma(); const a=A[c]||0; fly={g:rot[2],t:performance.now(),f:geoInterpolate([-rot[0],-rot[1]],p),z0:zr,z1:a>3?1.15:a>.5?1.7:a>.05?2.4:3}; sel=c; dirty=true; }}; }};

@@ -542,7 +542,7 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 
 ### Dungeon della vita (v4.4, 26 dicembre 2026)
 
-- I cinque obiettivi di quando era piccolo, come Dungeon con grado, tappe e Boss. Al massimo due aperti (`DG_MAX`). Nessuna penalità sui sogni; quelle delle quest restano piene.
+- I cinque obiettivi di quando era piccolo, come Dungeon con grado, tappe e Boss. Dalla v5.1 sono tutti aperti e uno è in evidenza in Home (prima: al massimo due, `DG_MAX`). Nessuna penalità sui sogni; quelle delle quest restano piene.
 - Tappa +50 XP (`DG_XP`), Boss +100 XP (`DG_BOSS`), motivo `dungeon` in `xp_events`. "Non è ancora superata" toglie gli stessi XP.
 - Tabelle: `dungeons`, `dungeon_steps` (`places` = paesi da accendere, `days` = giorni minimi del viaggio), `visited_places` (codice del paese a due lettere, oppure `X-DXB` Dubai e `X-BOB` Bora Bora; `year`; `trip` = nome del viaggio uguale a quello di Patrimonio). RLS `solo_fabrizio`.
 - Foto delle tappe nel bucket privato `progress-photos`, nome `dung-...`, rimpicciolite sul telefono.
@@ -598,3 +598,15 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - Quest spuntata a mano: vale per settimana, FORZA e sfide.
 - Home: pulsante "Registra la giornata". Il Registro torna alla schermata da cui è stato aperto (`regFrom`).
 - Database: `telegram_day` e `telegram_week` seguono le stesse regole (migrazione `allenamento_solo_se_previsto`); servono a Telegram e widget.
+
+### Esploratore nuovo, tutti i Dungeon aperti, Ho fatto sport (v5.1, 31 dicembre 2026)
+
+- **Dungeon**: tutti aperti, niente limite né stagioni. `dungeons.featured` dice quale sta in Home (stella in fondo alla pagina). Nuovi `moto`, `bici`, `nuo`: per ora pagina essenziale (`dgNuovo`), contenuti nelle prossime versioni. Restano separati per scelta di Fabrizio: gomme moto nella Moto, gomme bici nella Bici, scarpe nella Maratona.
+- **L'Esploratore**, quattro schede (`dgE`): Globo, Diario, Mappe, Traguardi. Il globo resta sempre. I paesi visitati sono tenui, si accendono solo le zone viste.
+- **Tabelle nuove** (RLS `solo_fabrizio`): `places` (città e isole; `kind` `luogo` o `zona`), `trips` (diario: paesi, `place_ids`, anno e mese facoltativi, `note`, `photos` nel bucket `progress-photos`), `sports` (`calcetto`, `nuoto`, `bici`, `altro`).
+- **Traguardi con regola**, `dungeon_steps.rule`: `cont:Asia` (un paese del continente), `reg:IT` (regioni italiane, su 20), `sogno` (uno dei 7 sogni). Il Boss ha regola `sogno`: si sveglia al primo sogno realizzato e il Dungeon resta aperto.
+- **Domande guidate** (`domApri`): un paese alla volta, solo quelli senza posti (`luManca`). Si può uscire e riprendere.
+- **Ho fatto sport** (Home, riquadro Allenamenti): spunta la quest allenamento una volta sola (+50 XP), anche se non era previsto. Se quel giorno c'era un allenamento propone di spostarlo. Corsa e camminata aprono la scheda di `runs`. Segnato il giorno dopo, recupera la penalità.
+- **Mappe**: un file per paese in `luoghi/XX.json` (caricato solo quando serve). Per rigenerarli: `node luoghi.mjs ../luoghi` in una cartella con `sorgenti/luoghi.mjs`, `codici.json`, i confini `a1.json` (Natural Earth, admin 1, 10m) e `pp.json` (Natural Earth, populated places) e i pacchetti npm `d3-geo topojson-server topojson-simplify topojson-client all-the-cities`. Nel riquadro grande va il gruppo con più regioni, le parti lontane in riquadri piccoli.
+- **Fonti**: confini Natural Earth (pubblico dominio); città [GeoNames](https://www.geonames.org), licenza CC BY 4.0, con nomi italiani adattati.
+- Globo: `npx esbuild sorgenti/mondo.mjs --bundle --minify --charset=utf8 --outfile=mondo.js`.
