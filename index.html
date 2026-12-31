@@ -435,7 +435,7 @@ const SUPABASE_URL      = CFG.url || "";
 const SUPABASE_ANON_KEY = CFG.key || "";
 
 const OWNER_ID = "00000000-0000-0000-0000-000000000001"; // il tuo unico profilo
-const APP_VERSION = "4.9";
+const APP_VERSION = "5.0";
 const PHOTO_BUCKET = "progress-photos";
 
 /* ---------- logica livelli (pura) ---------- */
@@ -632,6 +632,7 @@ async function load(){
   await checkSpecialQuests();
   await loadDung();
   await loadCal(true);                // v3.2: turni corretti e appuntamenti anche in Home
+  await checkCombo();                 // v5.0
   render();
   if($('#special').style.display!=='grid') welcomeCheck();   // benvenuto (non copre altri avvisi)
 }
@@ -698,6 +699,7 @@ async function saveRegistro(){
   const {error}=await sb.from('stat_logs').upsert(rows,{onConflict:'user_id,log_date,activity'});
   if(error){ toast('Errore salvataggio',getVar('--red')); return; }
   await loadStats();
+  if(rows.some(r=>r.activity==='corsa'&&r.amount>0)) await trainDone(today);
   sfxQuest(); toast('REGISTRO SALVATO',getVar('--green'));
   const after=statValues();
   const ups=STAT_DEF.filter(s=>after[s.key].val>before[s.key].val);
@@ -728,7 +730,7 @@ async function loadSpecial(){
 }
 async function measureMetrics(){
   const [ql, ce, wl, cb, bk] = await Promise.all([
-    sb.from('quest_logs').select('log_date').eq('user_id',OWNER_ID),
+    sb.from('quest_logs').select('log_date,quest_id').eq('user_id',OWNER_ID),
     sb.from('calendar_events').select('starts_at').eq('user_id',OWNER_ID),
     sb.from('workout_logs').select('log_date').eq('user_id',OWNER_ID),
     sb.from('xp_events').select('id').eq('user_id',OWNER_ID).eq('reason','combo'),
@@ -739,6 +741,7 @@ async function measureMetrics(){
   (ce.data||[]).forEach(e=>{ const d=(e.starts_at||'').slice(0,10); if(d) trainDays.add(d); });
   (wl.data||[]).forEach(l=>{ if(l.log_date) trainDays.add(l.log_date); });
   coSoloCorse().forEach(r=>trainDays.add(r.day));
+  qlogs.forEach(l=>{ if(l.quest_id===TRAIN_ID) trainDays.add(l.log_date); });
   metricNow={
     quests_total: qlogs.length,
     active_days: new Set(qlogs.map(l=>l.log_date)).size,
@@ -833,6 +836,10 @@ async function loadWeeklyTraining(today){
     .gte('log_date',monday).lte('log_date',sunday);
   (wl||[]).forEach(l=>{ if(l.log_date) days.add(l.log_date); });
   coSoloCorse().forEach(r=>{ if(r.day>=monday&&r.day<=sunday) days.add(r.day); });
+  // 3) v5.0: giorni in cui ho spuntato la quest a mano
+  const {data:tq}=await sb.from('quest_logs').select('log_date').eq('user_id',OWNER_ID).eq('quest_id',TRAIN_ID)
+    .gte('log_date',monday).lte('log_date',sunday);
+  (tq||[]).forEach(l=>days.add(l.log_date));
   weekTrained=days.size;
 }
 async function checkWeeklyBonus(today){
@@ -864,7 +871,6 @@ async function checkDailyPenalty(today){
     profile.last_penalty_check=today;
     return;
   }
-  const total = quests.length;
   const fmt = dt => dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
 
   /* v2.9: si recuperano TUTTI i giorni non ancora valutati, da last_penalty_check fino a ieri.
@@ -874,22 +880,35 @@ async function checkDailyPenalty(today){
   const days=[];
   while(cur<=end && days.length<PENALTY_MAX_DAYS){ days.push(fmt(cur)); cur.setDate(cur.getDate()+1); }
 
-  if(!days.length || !total){
+  if(!days.length || !quests.length){
     await sb.from('profiles').update({last_penalty_check:today}).eq('id',OWNER_ID);
     profile.last_penalty_check=today;
     return;
   }
 
-  const {data:logs}=await sb.from('quest_logs').select('log_date,quest_id')
-    .eq('user_id',OWNER_ID).gte('log_date',days[0]).lte('log_date',days[days.length-1]);
-  const doneBy={};
-  (logs||[]).forEach(l=>{ doneBy[l.log_date]=(doneBy[l.log_date]||0)+1; });
+  /* v5.0: l'allenamento si valuta solo nei giorni in cui era previsto (o e' stato fatto) */
+  const a=days[0], b=days[days.length-1];
+  const [lq,la,lw,lr]=await Promise.all([
+    sb.from('quest_logs').select('log_date,quest_id').eq('user_id',OWNER_ID).gte('log_date',a).lte('log_date',b),
+    sb.from('appointments').select('day,status').eq('user_id',OWNER_ID).eq('kind','allenamento').gte('day',a).lte('day',b),
+    sb.from('workout_logs').select('log_date').eq('user_id',OWNER_ID).gt('set_no',0).gte('log_date',a).lte('log_date',b),
+    sb.from('runs').select('day,kind').eq('user_id',OWNER_ID).gte('day',a).lte('day',b)
+  ]);
+  if(lq.error||la.error||lw.error||lr.error) return;             // dati incompleti: si riprova alla prossima apertura
+  const doneBy={}, put=(d,id)=>(doneBy[d]=doneBy[d]||new Set()).add(id);
+  (lq.data||[]).forEach(l=>put(l.log_date,l.quest_id));
+  (lw.data||[]).forEach(l=>put(l.log_date,TRAIN_ID));
+  (lr.data||[]).forEach(r=>{ if(r.kind!=='camminata') put(r.day,TRAIN_ID); });
+  const planned=new Set((la.data||[]).filter(x=>x.status!=='annullato').map(x=>x.day));
 
   const applied=[]; let emptyDay=false, failed=false;
   for(const day of days){
-    const done   = Math.min(doneBy[day]||0, total);
+    const fatte  = doneBy[day]||new Set();
+    const due    = quests.filter(q=>q.id!==TRAIN_ID||planned.has(day)||fatte.has(TRAIN_ID));
+    const total  = due.length;
+    const done   = due.filter(q=>fatte.has(q.id)).length;
     const missed = total-done;
-    const pen    = missed>0 ? Math.round(SKIP_PENALTY*missed/total) : 0;
+    const pen    = penOf(missed,total);
     if(pen>0){
       const {updated,error}=await commitXp(-pen,'penalty',null,profile);
       if(error){ failed=true; break; }                                             // v3.0: non salvata, si riprova alla prossima apertura
@@ -1070,6 +1089,65 @@ async function bumpStreak(base,today){
   base.streak_count=next; base.last_active_date=today;
 }
 
+/* ============================================================
+   v5.0 — la quest "Sessione allenamento" segue l'agenda
+   Vale solo nei giorni con un allenamento previsto (appointments, kind 'allenamento').
+   Negli altri giorni non si chiede: niente penalita', combo e streak possibili lo stesso.
+   Si spunta da sola con la prima serie di pesi o con una corsa, anche se non era prevista.
+   Riconosciuta dal suo id: si puo' rinominare senza rompere niente.
+   ============================================================ */
+const TRAIN_ID='58279d61-b772-4f53-8895-5c3206387dd9';
+let trainAuto=null, comboBusy=false, regFrom='home';
+const trainAppts=ds=>apOfDay(ds).filter(a=>a.kind==='allenamento');
+const trainPlanned=ds=>!apptsOk||trainAppts(ds).length>0;            // agenda non letta: meglio mostrarla
+const questsDue=()=>{ const t=localDate(profile.timezone); return quests.filter(q=>q.id!==TRAIN_ID||doneToday.has(q.id)||trainPlanned(t)); };
+const penOf=(missed,total)=>missed>0&&total>0?Math.round(SKIP_PENALTY*missed/total):0;
+/* combo: una sola volta al giorno, anche se un allenamento viene spostato o aggiunto dopo */
+async function checkCombo(){
+  const today=localDate(profile.timezone), l=questsDue();
+  if(comboBusy||!l.length||profile.last_active_date===today||!l.every(q=>doneToday.has(q.id))) return null;
+  comboBusy=true;
+  try{
+    const c=await commitXp(COMBO_BONUS,'combo',null,profile); if(c.error) return null;
+    profile=c.updated;
+    setTimeout(()=>{ toast('COMBO GIORNALIERA +'+COMBO_BONUS+' XP',getVar('--gold')); sfxCombo(); },750);
+    await bumpStreak(profile,today);
+    return c.res;
+  }finally{ comboBusy=false; }
+}
+/* allenamento registrato in un giorno: oggi spunta la quest, nei 7 giorni prima la recupera */
+async function trainDone(day){
+  const q=quests.find(x=>x.id===TRAIN_ID), today=localDate(profile.timezone); if(!q) return;
+  if(day===today){ if(!doneToday.has(q.id)){ trainAuto=today; await completeQuest(q.id); } return; }
+  if(!profile.start_date||day<profile.start_date||day>today||day<addDays(today,-7)) return;
+  const {data,error}=await sb.from('quest_logs').select('quest_id').eq('user_id',OWNER_ID).eq('log_date',day);
+  if(error||!data||data.some(l=>l.quest_id===q.id)) return;
+  const {error:e2}=await sb.from('quest_logs').insert({user_id:OWNER_ID,quest_id:q.id,log_date:day,xp_awarded:q.xp_value});
+  if(e2) return;
+  let c=await commitXp(q.xp_value,'quest',q.id,profile);
+  if(c.error){ await sb.from('quest_logs').delete().eq('user_id',OWNER_ID).eq('quest_id',q.id).eq('log_date',day); return; }
+  profile=c.updated;
+  /* era previsto e la penalita' e' gia' stata tolta: si restituisce la parte dell'allenamento */
+  let back=0;
+  if(apptsOk&&trainPlanned(day)&&profile.last_penalty_check>day){
+    const ids=new Set(data.map(l=>l.quest_id)), m=quests.filter(x=>!ids.has(x.id)).length;
+    back=penOf(m,quests.length)-penOf(m-1,quests.length);
+    if(back>0){ c=await commitXp(back,'manual',null,profile); if(c.error) back=0; else profile=c.updated; }
+  }
+  toast('ALLENAMENTO RECUPERATO +'+(q.xp_value+back)+' XP',getVar('--green'));
+}
+/* prima serie spuntata per sbaglio e poi tolta: torna da fare anche la quest */
+async function trainUndo(){
+  const today=localDate(profile.timezone), q=quests.find(x=>x.id===TRAIN_ID);
+  if(!q||trainAuto!==today||!doneToday.has(q.id)||profile.last_active_date===today) return;
+  if(exercises.some(x=>work(exToday(x.id,today)).length)||coSoloCorse().some(r=>r.day===today)) return;
+  trainAuto=null;
+  const {error}=await sb.from('quest_logs').delete().eq('user_id',OWNER_ID).eq('quest_id',q.id).eq('log_date',today);
+  if(error) return;
+  doneToday.delete(q.id);
+  const c=await commitXp(-q.xp_value,'manual',null,profile); if(!c.error) profile=c.updated;
+}
+
 /* ---------- completa quest ---------- */
 async function completeQuest(id){
   if(doneToday.has(id)) return;
@@ -1086,12 +1164,9 @@ async function completeQuest(id){
   }
   profile=updated;
   toast('+'+q.xp_value+' XP · '+((CAT[q.category]||{}).nome||q.category), (CAT[q.category]||CAT.cultura).c);
-  if(quests.every(x=>doneToday.has(x.id))){
-    const combo=await commitXp(COMBO_BONUS,'combo',null,profile); profile=combo.updated;
-    setTimeout(()=>{ toast('COMBO GIORNALIERA +'+COMBO_BONUS+' XP',getVar('--gold')); sfxCombo(); },750);
-    await bumpStreak(profile,today);
-    if(combo.res.newMilestone) res={...res,newMilestone:combo.res.newMilestone};
-  }
+  const combo=await checkCombo();
+  if(combo&&combo.newMilestone) res={...res,newMilestone:combo.newMilestone};
+  if(id===TRAIN_ID) await refreshWeekly();              // conta anche per settimana e FORZA
   await checkSpecialQuests();
   const leveled=profile.level>prevLvl;
   if(res.newMilestone) offerSpecial(res.newMilestone);
@@ -1100,7 +1175,7 @@ async function completeQuest(id){
 }
 /* ---------- v3.0: inizio del percorso (da qui partono le penalita') ---------- */
 async function startPath(){
-  if(!await askConfirm('INIZIA IL PERCORSO','Da oggi ogni giorno vuoto costa '+SKIP_PENALTY+' XP. Livello e XP restano quelli attuali.','INIZIA')) return;
+  if(!await askConfirm('INIZIA IL PERCORSO','Da oggi ogni giorno vuoto costa '+SKIP_PENALTY+' XP. L\'allenamento conta solo nei giorni in cui è in agenda. Livello e XP restano quelli attuali.','INIZIA')) return;
   const today=localDate(profile.timezone);
   const {error}=await sb.from('profiles').update({start_date:today,last_penalty_check:today}).eq('id',OWNER_ID);
   if(error){ toast('Errore, riprova',getVar('--red')); return; }
@@ -1200,7 +1275,7 @@ function welcomeCheck(){
       <div style="font-family:var(--disp);font-size:22px;font-weight:800;color:var(--glow);text-shadow:0 0 16px var(--sys);margin-bottom:6px">Bentornato, ${esc(profile.display_name||'Cacciatore')}</div>
       <div class="mono" style="font-size:11px;color:var(--gold);letter-spacing:1px;margin-bottom:14px">${sh.icon?sh.icon+' ':''}${SHIFT_TXT[sh.kind]||''}${sh.label?' · '+sh.label:''}</div>
       <div class="mono" style="font-size:12px;color:var(--text);line-height:1.7;margin-bottom:8px">${WELCOME_MSG[sh.kind]||''}</div>
-      <div class="mono" style="font-size:11px;color:var(--dim);margin-bottom:20px">Quest di oggi: ${quests.length} · Streak: 🔥 ${profile.streak_count}</div>
+      <div class="mono" style="font-size:11px;color:var(--dim);margin-bottom:20px">Quest di oggi: ${questsDue().length} · Streak: 🔥 ${profile.streak_count}</div>
       <button class="btnfull" data-action="welcome-ok" style="background:linear-gradient(90deg,var(--sys),var(--glow))">ACCETTA</button>
     </div></div>`;
   const m=$('#special'); m.innerHTML=box; m.style.display='grid';
@@ -1654,11 +1729,11 @@ async function coSalva(id,btn){ const n=q=>parseFloat($(q).value.trim().replace(
   if(!(km>0&&km<=300)) return no('Scrivi i km'); if(!/^\d{4}-\d\d-\d\d$/.test(day)||day>localDate(profile.timezone)) return no('Controlla il giorno'); if($('#coM').value.trim()&&!(mi>0&&mi<=6000)) return no('Controlla i minuti'); if($('#coH').value.trim()&&!(hr>=30&&hr<=240)) return no('Controlla il battito');
   btn.disabled=true; const old=id?corse.find(r=>r.id===id):null, pk=coKm(), pm=coMondo(), row={day,kind,km:Math.round(km*100)/100,minutes:mi>0?Math.round(mi*10)/10:null,avg_hr:hr>0?hr:null,title:$('#coN').value.trim()||null};
   const {error}=old?await sb.from('runs').update(row).eq('id',id):await sb.from('runs').insert({...row,user_id:OWNER_ID}); if(error) return no('Non salvato, riprova');
-  await loadCorse(); const g=[...(old&&old.kind!=='camminata'?[old.day]:[]),...(kind!=='camminata'?[day]:[])]; if(g.length) await coAllinea(g);
+  await loadCorse(); const g=[...(old&&old.kind!=='camminata'?[old.day]:[]),...(kind!=='camminata'?[day]:[])]; if(g.length) await coAllinea(g); if(kind!=='camminata') await trainDone(day);
   if($('#special').querySelector('#coK')) dgClose(); render(); coArrivo(pk,pm); }
 function coArrivo(pk,pm){ const k=coKm(), m=coMondo(), c=CO_MI.pt.find(p=>p[3]>pk&&p[3]<=k), w=CO_GIRO.filter(p=>!p[4]).find(p=>p[3]>pm&&p[3]<=m); sfxQuest(); toast(c?'Sei arrivato a '+c[0]+'!':w?'Giro del mondo: '+w[0]+'!':m>pm?'+'+coN(Math.round((m-pm)*10)/10)+' km sulla strada':'Salvato',getVar(c||w?'--gold':'--green'));
   const box=$('#coMap'); if(box&&k>pk){ const t0=performance.now(), g=n=>{ if(!box.isConnected) return; const p=Math.max(0,Math.min(1,(n-t0)/1500)); box.innerHTML=coMappa(pk+(k-pk)*(1-Math.pow(1-p,3))); if(p<1) requestAnimationFrame(g); }; requestAnimationFrame(g); } if(dgCo==='mondo'&&m>pm) coQui(); }
-async function coDel(id){ const r=corse.find(x=>x.id===id); if(!r||!await askConfirm('Eliminare?',(r.title||CO_T[r.kind])+', '+coN(r.km,2)+' km','ELIMINA')) return; const {error}=await sb.from('runs').delete().eq('id',id); if(error){ toast('Non eliminata, riprova',getVar('--red')); return; } await loadCorse(); if(r.kind!=='camminata') await coAllinea([r.day]); dgClose(); render(); }
+async function coDel(id){ const r=corse.find(x=>x.id===id); if(!r||!await askConfirm('Eliminare?',(r.title||CO_T[r.kind])+', '+coN(r.km,2)+' km','ELIMINA')) return; const {error}=await sb.from('runs').delete().eq('id',id); if(error){ toast('Non eliminata, riprova',getVar('--red')); return; } await loadCorse(); if(r.kind!=='camminata'){ await coAllinea([r.day]); await loadWorkout(); await trainUndo(); await refreshWeekly(); } dgClose(); render(); }
 function coQui(){ if(!dgGiro) return; const q=coDove(CO_GIRO,3,coMondo()), a=q.a, b=q.b; dgGiro.vai(q.f>.5?[b[1],b[2]]:[a[1],a[2]],4.5); }
 function coMount(){ const h=$('#dgGiro'); if(!h) return; dgMondo().then(()=>{ if(!h.isConnected) return; dgGiro=dgGiro||MONDO.make({has:()=>false,nome:plName,sogni:[],pick:()=>{},strada:()=>({P:CO_GIRO,k:coMondo()})}); h.replaceChildren(dgGiro.el); dgGiro.start(); }).catch(()=>{ if(h.isConnected) h.innerHTML='<p>Globo non caricato, controlla la connessione.</p>'; }); }
 /* agenda: pulsante sulla corsa del giorno */
@@ -1801,20 +1876,22 @@ function dgAct(el){ const a=el.dataset.action, id=el.dataset.id, su=()=>{ render
 
 function viewHome(){
   const need=xpNeeded(profile.level), pct=Math.min(100,profile.current_xp/need*100);
-  const done=[...doneToday].filter(id=>quests.some(q=>q.id===id)).length;
+  const due=questsDue(), done=due.filter(q=>doneToday.has(q.id)).length;
   const readingBook=books.find(b=>b.status==='reading');
-  const qcards=quests.map(q=>{
+  const qcards=due.map(q=>{
     const m=CAT[q.category]||CAT.cultura, isDone=doneToday.has(q.id);
     let sub=q.subtitle||'';
     if(readingBook && /pagin|legg/i.test((q.title||'')+' '+(q.subtitle||''))){
       sub='In lettura: '+readingBook.title;
     }
+    if(q.id===TRAIN_ID) sub=trainAppts(localDate(profile.timezone)).map(a=>a.title).join(' · ')||(apptsOk?'Fuori programma':sub);
     return `<div class="panel q ${isDone?'done':''}" style="--cat:${m.c};--pg:${m.c}" data-action="quest" data-id="${q.id}">
       <div class="ic">${m.ic}</div>
       <div class="t"><b>${esc(q.title)}</b><span>${esc(sub)}</span></div>
       <div class="xp">+${q.xp_value}</div>
       <div class="ck">${isDone?'✔':''}</div></div>`;
-  }).join('');
+  }).join('')+(quests.some(q=>q.id===TRAIN_ID)&&!due.some(q=>q.id===TRAIN_ID)?`<div class="panel q" style="--cat:var(--dim);--pg:var(--line);cursor:default">
+      <div class="ic">☾</div><div class="t"><b style="color:var(--dim)">Oggi niente allenamento</b><span style="white-space:normal">Non è in agenda: nessuna penalità</span></div></div>`:'');
   const todayS=localDate(profile.timezone), sh={...shiftFor(todayS),kind:dayKind(todayS)};
   const shC=(SHIFT_COLOR[sh.kind]&&SHIFT_COLOR[sh.kind]!=='transparent')?SHIFT_COLOR[sh.kind]:'#8FA3C8';
   const playing=bgmOk&&bgm&&!bgm.paused;
@@ -1848,6 +1925,9 @@ function viewHome(){
       </div>
       <div class="mono" style="font-size:11px;letter-spacing:2px;color:var(--sys);text-align:center;margin-top:9px">◈ TOCCA PER LO STATUS ◈</div>
     </div>
+    <button class="mb16" data-action="goreg" data-from="home" style="width:100%;padding:12px 14px;display:flex;align-items:center;gap:12px;text-align:left;
+      color:var(--glow);border:1px solid var(--sys);background:rgba(67,180,255,.08);box-shadow:0 0 18px -6px var(--sys)">
+      <span style="font-size:20px;line-height:1">✎</span><span style="flex:1;min-width:0"><b style="display:block;font-size:16px">Registra la giornata</b><span style="display:block;font-size:14px;font-weight:500;color:var(--dim);margin-top:2px">Pagine, meditazione, trazioni e altro</span></span><span style="font-size:20px">›</span></button>
     <div class="panel mb16" style="--pg:var(--green)">
       <div class="row mono" style="font-size:11px;margin-bottom:7px">
         <span style="color:var(--green);letter-spacing:1px">💪 ALLENAMENTI · SETTIMANA</span>
@@ -1859,7 +1939,7 @@ function viewHome(){
       <div class="mono" style="font-size:12px;line-height:1.6;color:var(--text);margin-bottom:12px">Percorso non ancora iniziato: le penalità sono ferme.</div>
       <button class="btnfull" data-action="startpath" style="background:linear-gradient(90deg,var(--gold),var(--glow))">INIZIA OGGI</button></div>`}
     <div class="row" style="margin-bottom:8px"><div class="lbl">Quest Giornaliere</div>
-      <span class="mono" style="font-size:11px;color:${done===quests.length?'var(--green)':'var(--dim)'}">${done}/${quests.length}</span></div>
+      <span class="mono" style="font-size:11px;color:${done===due.length?'var(--green)':'var(--dim)'}">${done}/${due.length}</span></div>
     <div class="stack">${qcards}</div>`;
 }
 
@@ -1876,8 +1956,8 @@ function viewStatus(){
   const v=statValues();
   const hp = 100 + v.vit.val*80 + v.str.val*10;
   const mp = 50 + v.int.val*10 + v.spi.val*15;
-  const doneN=[...doneToday].filter(id=>quests.some(q=>q.id===id)).length;
-  const fat = quests.length ? Math.round((quests.length-doneN)/quests.length*100) : 0;
+  const due=questsDue(), doneN=due.filter(q=>doneToday.has(q.id)).length;
+  const fat = due.length ? Math.round((due.length-doneN)/due.length*100) : 0;
   const tot = STAT_DEF.reduce((a,s)=>a+v[s.key].val,0);
 
   const cards = STAT_DEF.map(s=>{
@@ -1933,7 +2013,7 @@ function viewStatus(){
 function viewRegistro(){
   if(!statsLoaded){
     return `<div class="row mb14"><div><div class="lbl dim">Diario del Sistema</div><div class="hi">Registro</div></div>
-      <button class="mono" data-action="gostatus" style="padding:8px 12px;color:var(--sys);border:1px solid var(--line);background:transparent;font-size:11px">‹ Status</button></div>
+      <button class="mono" data-action="${regFrom==='home'?'backhome':'gostatus'}" style="padding:8px 12px;color:var(--sys);border:1px solid var(--line);background:transparent;font-size:11px">${regFrom==='home'?'‹ Quest':'‹ Status'}</button></div>
       <div class="panel" style="--pg:var(--gold)"><div class="mono" style="font-size:11px;line-height:1.7">
       Manca la tabella <b>stat_logs</b> su Supabase: creala e riapri l'app.</div></div>`;
   }
@@ -1964,7 +2044,7 @@ function viewRegistro(){
 
   return `<div class="row mb14">
       <div><div class="lbl dim">Diario del Sistema</div><div class="hi">Registro di oggi</div></div>
-      <button class="mono" data-action="gostatus" style="padding:8px 12px;color:var(--sys);border:1px solid var(--line);background:transparent;font-size:11px">‹ Status</button></div>
+      <button class="mono" data-action="${regFrom==='home'?'backhome':'gostatus'}" style="padding:8px 12px;color:var(--sys);border:1px solid var(--line);background:transparent;font-size:11px">${regFrom==='home'?'‹ Quest':'‹ Status'}</button></div>
     <div class="panel mb16" style="--pg:var(--gold);padding:10px 13px">
       <div class="mono" style="font-size:11px;color:var(--gold);letter-spacing:1px">${today.split('-').reverse().join('/')}</div>
       <div class="mono" style="font-size:11px;color:var(--dim);line-height:1.6;margin-top:4px">
@@ -2251,7 +2331,8 @@ async function toggleSet(exId,n){
     setBusy.add(key); setLocal(exId,n,null); draft[key+'|w']=v.w; draft[key+'|r']=v.r; render();
     const {error}=await sb.from('workout_logs').delete().eq('user_id',OWNER_ID).eq('exercise_id',exId).eq('log_date',today).eq('set_no',n);
     setBusy.delete(key);
-    if(error){ setLocal(exId,n,old); toast('Errore, riprova',getVar('--red')); render(); }
+    if(error){ setLocal(exId,n,old); toast('Errore, riprova',getVar('--red')); render(); return; }
+    await trainUndo(); if(!exercises.some(x=>exToday(x.id,today))) await refreshWeekly(); render();
     return;
   }
   const w=readNum(v.w), r=Math.round(readNum(v.r)||0);
@@ -2276,7 +2357,9 @@ async function toggleSet(exId,n){
     toast('Serie non salvata, riprova',getVar('--red')); render(); return; }
   delete draft[key+'|w']; delete draft[key+'|r'];
   if(pr){ sessionPR.push({date:today,ex:exId,n,txt:e.name+' · '+pr.replace('NUOVO RECORD: ','').toLowerCase()}); sfxCombo(); toast(pr,getVar('--gold')); }
-  if(first){ await refreshWeekly(); render(); }
+  const tick=n>0&&!doneToday.has(TRAIN_ID);
+  if(tick) await trainDone(today);                    // v5.0: la quest si spunta da sola
+  if(first||tick){ await refreshWeekly(); render(); }
 }
 function focusSet(key,k){ const i=document.querySelector('input[data-set="'+key+'"][data-k="'+k+'"]'); if(i) i.focus(); }
 /* super serie: ss_prev = legato all'esercizio sopra. Restituisce tutto il gruppo in ordine */
@@ -2831,7 +2914,7 @@ async function apPatch(patch,msg){
   const {error}=await sb.from('appointments').update(patch).eq('id',id);
   if(error){ toast('Non salvato, riprova',getVar('--red')); return; }
   agDay=day; ap=null; tab='cal'; calMonth={y:dObj(day).getFullYear(),m:dObj(day).getMonth()};
-  await loadAppts(); toast(msg,getVar('--green')); render(); window.scrollTo(0,0);
+  await loadAppts(); await checkCombo(); toast(msg,getVar('--green')); render(); window.scrollTo(0,0);
 }
 async function saveAppt(btn){
   const title=(ap.title||'').trim();
@@ -2844,7 +2927,7 @@ async function saveAppt(btn){
   const {error}= ap.id ? await sb.from('appointments').update(row).eq('id',ap.id) : await sb.from('appointments').insert(row);
   if(error){ btn.disabled=false; toast('Non salvato, riprova',getVar('--red')); return; }
   agDay=ap.day; ap=null; tab='cal'; calMonth={y:dObj(agDay).getFullYear(),m:dObj(agDay).getMonth()};
-  await loadAppts(); toast('Appuntamento salvato',getVar('--green')); render(); window.scrollTo(0,0);
+  await loadAppts(); await checkCombo(); toast('Appuntamento salvato',getVar('--green')); render(); window.scrollTo(0,0);
 }
 
 /* ---------- viste ---------- */
@@ -2999,8 +3082,8 @@ function viewLibrary(){
 }
 
 function viewProfile(){
-  const done=[...doneToday].filter(id=>quests.some(q=>q.id===id)).length;
-  const stats=[['Streak',profile.streak_count+'g','--gold'],['Quest oggi',done+'/'+quests.length,'--sys'],['Lv. max',profile.max_level_reached,'--violet']];
+  const due=questsDue(), done=due.filter(q=>doneToday.has(q.id)).length;
+  const stats=[['Streak',profile.streak_count+'g','--gold'],['Quest oggi',done+'/'+due.length,'--sys'],['Lv. max',profile.max_level_reached,'--violet']];
   const ms=[1,20,40,60,80].map(m=>{
     const u=profile.max_level_reached>=m, ph=photos[m];
     let inner, action='';
@@ -3146,7 +3229,7 @@ async function flushDelete(){
     }else if(p.kind==='appt'){
       const {error}=await sb.from('appointments').delete().eq('id',p.id);
       if(error) throw error;
-      appts=appts.filter(a=>a.id!==p.id);
+      appts=appts.filter(a=>a.id!==p.id); await checkCombo();
     }else if(p.kind==='book'){
       await sb.from('books').delete().eq('id',p.id);
       await loadBooks();
@@ -3306,7 +3389,7 @@ document.getElementById('screen').addEventListener('click',e=>{
   else if(a==='status'){ tab='status'; render(); }
   else if(a==='backhome'){ tab='home'; render(); }
   else if(a==='gostatus'){ tab='status'; render(); }
-  else if(a==='goreg'){ tab='reg'; render(); }
+  else if(a==='goreg'){ regFrom=el.dataset.from||'status'; tab='reg'; render(); }
   else if(a==='savereg') saveRegistro();
   else if(a==='stp'){
     const inp=document.querySelector('input[data-act="'+el.dataset.act+'"]');

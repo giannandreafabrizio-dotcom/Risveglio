@@ -1,5 +1,5 @@
 # RISVEGLIO — Documento di progetto
-Ultimo aggiornamento: 25 dicembre 2026 — versione nel repository: **4.4**
+Ultimo aggiornamento: 31 dicembre 2026 — versione nel repository: **5.0**
 (il guasto GitHub del 6 agosto è rientrato da solo: il deploy della 2.8 è andato a buon fine l'8 agosto. Vedi "Guasto GitHub del 6 agosto 2026 — CHIUSO")
 
 > ⚠ REGOLA CHE VIENE PRIMA DI TUTTE LE ALTRE: **quest'app si usa al 99% dall'iPhone.**
@@ -149,7 +149,7 @@ Un solo file. Ordine interno dello `<script>`:
 
 - Funzioni: `loadStats()` (carica `stat_logs`, riempie `statRows`, `statTotals`, `regToday`), `statPoints()`, `statValues()`.
 - Le attività con `auto:true` in `ACT` (`palestra`, `libri`) NON si registrano a mano: si contano da `metricNow.trainings` e `metricNow.books`.
-- ⚠ **La quest "Sessione allenamento" NON alimenta né FORZA né la barra settimanale**: quelle contano solo `calendar_events` e `workout_logs`. Punto aperto, vedi "Punti in sospeso".
+- Da v5.0 la quest "Sessione allenamento" conta anche per FORZA e barra settimanale.
 
 ### 3. REGISTRO — inserimento della giornata
 - Si apre dallo STATUS con "✎ REGISTRA LA GIORNATA" → `tab='reg'`, funzione `viewRegistro()`.
@@ -455,8 +455,8 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 ## Punti in sospeso (da riprendere alla prossima sessione)
 1. **La "terza cosa"**: nel messaggio del 3 agosto Fabrizio ne annunciava tre ma ne ha scritte due (immagine di apertura + STATUS/caratteristiche). La terza non è mai stata detta: chiedergliela.
 2. **XP dalle caratteristiche**: oggi registrare attività NON dà XP (scelta per non alterare l'economia dei livelli). Da decidere se aggiungere un piccolo XP anche al registro.
-3. **Registro poco raggiungibile**: il bottone "SALVA LA GIORNATA" è in fondo a una schermata che si apre da un pannello non ovvio. Valutare una scorciatoia diretta dalla Home o dalla barra in basso.
-4. **Allenamento contato a metà**: completare la quest "Sessione allenamento" non fa salire né FORZA né la barra settimanale 0/3. Valutare se la quest debba creare in automatico anche il `calendar_events` del giorno.
+3. ✅ (v5.0) **Registro poco raggiungibile**: il bottone "SALVA LA GIORNATA" è in fondo a una schermata che si apre da un pannello non ovvio. Valutare una scorciatoia diretta dalla Home o dalla barra in basso.
+4. ✅ (v5.0) **Allenamento contato a metà**: completare la quest "Sessione allenamento" non fa salire né FORZA né la barra settimanale 0/3. Valutare se la quest debba creare in automatico anche il `calendar_events` del giorno.
 5. **Lista modifiche di agosto 2026**: Fabrizio ha annunciato una serie di modifiche da affrontare una alla volta. Punto 1 (XP persi) chiuso con la v2.5; gli altri sono ancora da farsi dettare.
 6. **Collaudo della v2.9**: la penalità di recupero non è mai stata vista lavorare. Il primo controllo utile è quello dell'11 agosto sul 10 agosto.
 7. **Repository pubblico con materiale protetto**: l'icona e l'immagine di apertura sono di Solo Leveling. Da decidere se rendere il repository privato.
@@ -585,3 +585,16 @@ Il lavoro è ripreso su un vecchio PC Windows, attrezzato da zero il 10 agosto: 
 - I passi vanno in `stat_logs` (`passi`, variant `salute`); si tiene il valore più alto del giorno.
 - Giro del mondo: `coPiedi()` toglie i passi fatti correndo (circa 1.020 per km) e non somma le camminate scritte a mano se sono già nei passi.
 - Le corse restano scritte a mano finché non c'è l'orologio.
+
+### Allenamento solo se previsto, quest collegata, Registro in Home (v5.0, 31 dicembre 2026)
+
+- Regola di Fabrizio: la penalità per l'allenamento arriva solo se quel giorno era in agenda (`appointments`, kind `allenamento`, status `previsto`) e non è stato fatto. Negli altri giorni la quest non si chiede: 7 quest, combo e streak possibili lo stesso.
+- La quest è riconosciuta dal suo id (`TRAIN_ID`), non dal nome. Elenco del giorno: `questsDue()`. Non usare più `quests.length` per i conteggi di oggi.
+- Penalità: `penOf(mancate, dovute)`, sempre fino a 70 XP. Se l'agenda non si legge, il controllo si rimanda alla prossima apertura.
+- Rimandare o annullare l'allenamento entro la giornata toglie la penalità di quel giorno.
+- `trainDone(giorno)`: spunta la quest con la prima serie di pesi (non il riscaldamento) o con una corsa (non le camminate), anche se non era prevista. Corsa segnata in ritardo, entro 7 giorni e dopo l'inizio del percorso: +50 XP e restituzione della quota di penalità.
+- `trainUndo()`: tolte tutte le serie (o la corsa) di oggi, la quest torna da fare, se la combo non è già stata data e l'app non è stata riaperta.
+- `checkCombo()`: combo una sola volta al giorno, ricontrollata anche quando cambia l'agenda.
+- Quest spuntata a mano: vale per settimana, FORZA e sfide.
+- Home: pulsante "Registra la giornata". Il Registro torna alla schermata da cui è stato aperto (`regFrom`).
+- Database: `telegram_day` e `telegram_week` seguono le stesse regole (migrazione `allenamento_solo_se_previsto`); servono a Telegram e widget.
